@@ -1251,17 +1251,22 @@ html[data-xmas] .hb.on{color:#14532d}
       if(!ts||!ts.exists){if(started)return;const L=await window.__listTrips();
         if(!L.length)return showImport();if(L.length>1)return showPick(L,mine?'Die zuletzt geöffnete Reise gibt es nicht mehr.':'');
         id=L[0].id;ls('rp-trip',id);ts=await G(db.collection('trips').doc(id))}
+      // Schiff (Deckplan, Getränkekarte) ist ein eigenes Dokument und kann sich ändern, ohne dass sich die Reise ändert
+      // (z. B. Claude aktualisiert die Getränkekarte) – deshalb mit eigenem Stempel vergleichen
+      const shipOf=async t=>{if(!t.ship)return null;const ss=await G(db.collection('ships').doc(t.ship));return ss.exists?ss.data():null};
+      const stampOf=s=>s?[s.drinksUpdated||0,(s.json||'').length,(s.drinks||'').length].join('|'):'';
+      let ship=null,shipRead=false;
       // läuft schon aus der Kopie und nichts geändert → nichts weiter laden (spart Datenvolumen)
-      if(started&&window.__T&&window.__T.id===id&&ts.data().updated===(window.__T.trip||{}).updated)return;
+      if(started&&window.__T&&window.__T.id===id&&ts.data().updated===(window.__T.trip||{}).updated){ship=await shipOf(ts.data());shipRead=true;if(stampOf(ship)===(window.__T.shipStamp||''))return}
       const t=ts.data(),j=JSON.parse(t.json||'{}');delete t.json;
-      let ship=null;if(t.ship){const ss=await G(db.collection('ships').doc(t.ship));if(ss.exists)ship=ss.data()}
+      if(!shipRead)ship=await shipOf(t);
       const ph={};const ps=await G(db.collection('trips').doc(id).collection('photos'));ps.docs.forEach(d=>{const x=d.data();ph[x.c||d.id]=x.d});
-      const T={id,trip:t,shipName:ship&&ship.name,shipNote:ship&&ship.deckNote,D:{ports:j.ports||[],maps:j.maps||{},route:j.route||null,photos:ph},KUL:j.kul||{L:{},P:{}},QUIZ:j.quiz||[],INFO:j.info||{},NOTES:j.notes||[],
+      const T={id,trip:t,shipStamp:stampOf(ship),shipName:ship&&ship.name,shipNote:ship&&ship.deckNote,D:{ports:j.ports||[],maps:j.maps||{},route:j.route||null,photos:ph},KUL:j.kul||{L:{},P:{}},QUIZ:j.quiz||[],INFO:j.info||{},NOTES:j.notes||[],
         SHIP:ship?JSON.parse(ship.json):{dk:[],cab:{},lifts:{}},DRINKS:ship&&ship.drinks?JSON.parse(ship.drinks):{groups:[]}};
       cput(id,T);ls('rp-lasttrip',id);if(auth.currentUser)ls('rp-uid',auth.currentUser.uid);
-      if(started){if(JSON.stringify((window.__T||{}).trip)!==JSON.stringify(t)||Object.keys(ph).length!==Object.keys(((window.__T||{}).D||{}).photos||{}).length)dispatchEvent(new CustomEvent('rp-trip-updated'));return}
+      if(started){if(JSON.stringify((window.__T||{}).trip)!==JSON.stringify(t)||T.shipStamp!==((window.__T||{}).shipStamp||'')||Object.keys(ph).length!==Object.keys(((window.__T||{}).D||{}).photos||{}).length)dispatchEvent(new CustomEvent('rp-trip-updated'));return}
       ungate();
-      start({id,trip:t,shipName:ship&&ship.name,shipNote:ship&&ship.deckNote,D:{ports:j.ports||[],maps:j.maps||{},route:j.route||null,photos:ph},KUL:j.kul||{L:{},P:{}},QUIZ:j.quiz||[],INFO:j.info||{},NOTES:j.notes||[],
+      start({id,trip:t,shipStamp:T.shipStamp,shipName:ship&&ship.name,shipNote:ship&&ship.deckNote,D:{ports:j.ports||[],maps:j.maps||{},route:j.route||null,photos:ph},KUL:j.kul||{L:{},P:{}},QUIZ:j.quiz||[],INFO:j.info||{},NOTES:j.notes||[],
         SHIP:ship?JSON.parse(ship.json):{dk:[],cab:{},lifts:{}},DRINKS:ship&&ship.drinks?JSON.parse(ship.drinks):{groups:[]}});
       // im Hintergrund vom Server auffrischen, damit Änderungen beim nächsten Start da sind
       setTimeout(()=>{if(navigator.onLine===false)return;db.collection('trips').doc(id).get({source:'server'}).catch(()=>{});db.collection('trips').doc(id).collection('photos').get({source:'server'}).catch(()=>{});if(t.ship)db.collection('ships').doc(t.ship).get({source:'server'}).catch(()=>{})},8000);
