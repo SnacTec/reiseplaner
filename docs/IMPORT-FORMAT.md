@@ -215,7 +215,7 @@ Liste kurzer Hinweise vor der Buchung, z. B. abweichende Zeiten in den Unterlage
   "data": { "dk": [ [9, "Pooldeck", [ ["Hauptpool", 55, "pool", 0, "Beschreibung"] ]] ],
             "cab": { "7": "7001,20,1,60;7002,20,0,-60" },
             "lifts": { "9": [30, 70] } },
-  "drinks": { "stand": "Stand der Karte …", "groups": [ { "n": "Cocktails", "secs": [
+  "drinks": { "stand": "Stand der Karte …", "paket": { "name": "Paketname laut Bordkarte", "preis": "3 €" }, "groups": [ { "n": "Cocktails", "secs": [
       { "n": "Klassiker", "pr": "8,50 €", "nt": "", "items": [ { "n": "Mojito", "p": "8,50 €", "d": "Rum, Minze, Limette", "k": "M", "h": "Kurze Geschichte" } ] } ] } ] } }
 ```
 
@@ -223,7 +223,9 @@ Liste kurzer Hinweise vor der Buchung, z. B. abweichende Zeiten in den Unterlage
   Arten: `food` `bar` `pool` `show` `spa` `sport` `kids` `shop` `service` `sun` `other`.
 - `cab`: je Deck ein Text `"Kabine,Position,Seite,Querlage;…"` (Seite `1` = Steuerbord, `0` = Backbord; Querlage −100…100). Optional.
 - `lifts`: je Deck Liste der Aufzugspositionen (0–100). Optional.
-- `drinks`: Getränkekarte. `k` enthält `M`, wenn das Getränk im Getränkepaket enthalten ist; `h` = kurze Hintergrundgeschichte (optional).
+- `drinks`: Getränkekarte. `k` enthält `M`, wenn das Getränk im Getränkepaket enthalten ist; `pp` = Vorteilspreis mit Paket als Text (z. B. `"3 €"`, optional);
+  `h` = kurze Hintergrundgeschichte (optional). `paket` (optional): `name` des Getränkepakets und üblicher Vorteils`preis` – für die Erklärzeile der Karte;
+  ohne Namen schreibt die App neutral „Getränkepaket“. Älteres Feld `m3: true` wird wie `pp` mit `paket.preis` behandelt.
 
 Ein Schiff wird separat gespeichert und kann von mehreren Reisen genutzt werden (`trip.ship` = `ship.id`).
 

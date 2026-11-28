@@ -428,6 +428,7 @@ nahe der Station, und speichert den Treffer mit dem Vermerk „Ort automatisch g
   (jede gemeinsame, auf Bitte), `aufgaben` zeigt Person, Unteraufgaben und ganze Notiz; Vornamen der Mitreisenden aus `members` (nur `n`).
 - **Getränkekarte** (R121): `getraenke`, `getraenke_setzen` (Abschnitt anlegen/aktualisieren, `ersetzen`), `getraenke_loeschen`; schreibt
   `ships/<id>.drinks` (+ `drinksUpdated`) in einer Transaktion, Protokoll in der Reise (col `drink`, doc `Gruppe|Abschnitt|Name`).
+  R124: `getraenkepaket_setzen` (`paket {name, preis}`, doc `§paket`), Feld `paketpreis` → `pp` (altes `m3` = Paketpreis).
   App: 🤖, `kiDrinkUndo`/`drinkSave`, Listener auf das Schiff → „Neu laden“.
 - **Gemerkt, nicht gebaut:** Teil-Import nur für Ausflüge (`reiseplaner-ausfluege-1`, gleiche Zusammenführ-Logik).
 

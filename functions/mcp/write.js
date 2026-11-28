@@ -392,7 +392,7 @@ function exWriter(W) {
 }
 
 /* Getränkekarte (ships/<id>.drinks, gehört zum Schiff – gilt für alle Reisen mit diesem Schiff):
- *   {stand, groups:[{n, secs:[{n, pr, nt, items:[{n, p, d, k:'M' = im Paket, h, ki}]}]}]}
+ *   {stand, paket:{name, preis}, groups:[{n, secs:[{n, pr, nt, items:[{n, p, d, k:'M' = im Paket, pp = Paketpreis, h, ki}]}]}]}
  * Protokoll in der Reise (kilog, col 'drink', doc '<Gruppe>|<Abschnitt>|<Name>'), Rückgängig in der App. */
 function drinkWriter(W) {
   const { S, trip, uid, v } = W, now = W.now(); let seq = 0;
@@ -411,7 +411,8 @@ function drinkWriter(W) {
   }
   const itemOf = x => { const o = { n: clean(x.name, 80) }; if (!o.n) fail('Name fehlt.');
     if (x.preis != null) o.p = clean(x.preis, 20); if (x.beschreibung != null) o.d = clean(x.beschreibung, 200);
-    if (x.im_paket != null) o.k = x.im_paket ? 'M' : ''; if (x.geschichte != null) o.h = note(x.geschichte, 600); return o; };
+    if (x.im_paket != null) o.k = x.im_paket ? 'M' : ''; if (x.geschichte != null) o.h = note(x.geschichte, 600);
+    if (x.paketpreis != null) o.pp = clean(x.paketpreis, 20); return o; };
   return {
     async getraenke_setzen(a) {
       const gn = clean(a.gruppe, 60), sn = clean(a.abschnitt, 60); if (!gn || !sn) fail('Gruppe und Abschnitt angeben.');
@@ -427,7 +428,7 @@ function drinkWriter(W) {
         const doc = n => gr.n + '|' + se.n + '|' + n;
         for (const x of L) {
           const i = se.items.findIndex(y => y && same(y.n, x.n)), cur = i >= 0 ? se.items[i] : null;
-          const nx = { ...(cur || {}), ...x }; if (nx.k === '') delete nx.k; ['d', 'h', 'p'].forEach(k => { if (nx[k] === '') delete nx[k]; });
+          const nx = { ...(cur || {}), ...x }; if (nx.k === '') delete nx.k; ['d', 'h', 'p', 'pp'].forEach(k => { if (nx[k] === '') delete nx[k]; }); if (x.paketpreis != null) delete nx.m3;
           const { ki: k0, ...a0 } = cur || {}, { ki: k1, ...a1 } = nx;
           if (cur && JSON.stringify(a0) === JSON.stringify(a1)) { out.gleich++; continue; }
           nx.ki = { uid, at: now, neu: cur ? (cur.ki && cur.ki.neu ? 1 : 0) : 1 };
@@ -440,6 +441,20 @@ function drinkWriter(W) {
       });
       if (r.e) fail('Nicht gespeichert – ' + r.e); if (r.skip) return 'Keine Änderung nötig – der Abschnitt ist schon so.';
       return `Getränkekarte „${gn} › ${sn}“ gespeichert: ${out.neu} neu, ${out.geaendert} geändert, ${out.gleich} unverändert` + (out.entfernt.length ? `, ${out.entfernt.length} entfernt (${out.entfernt.slice(0, 15).map(n => '„' + clean(n, 40) + '“').join(', ')}${out.entfernt.length > 15 ? ' …' : ''})` : '') + '.\nDie Karte gehört zum Schiff und gilt für alle Reisen damit. In der App erscheint sie nach „Neu laden“.';
+    },
+    async getraenkepaket_setzen(a) {
+      if (a.name == null && a.preis == null) fail('name oder preis angeben.');
+      let before = null, after = null;
+      const r = await mutate((g, T) => {
+        before = g.paket && typeof g.paket === 'object' ? { ...g.paket } : null;
+        const p = { ...(before || {}) }; if (a.name != null) p.name = clean(a.name, 60); if (a.preis != null) p.preis = clean(a.preis, 20);
+        Object.keys(p).forEach(k => { if (!p[k]) delete p[k]; }); after = Object.keys(p).length ? p : null;
+        if (JSON.stringify(before) === JSON.stringify(after)) return { skip: true };
+        if (after) g.paket = after; else delete g.paket;
+        const [k, d] = logDoc('getraenkepaket_setzen', '§paket', before, after, after ? `Getränkepaket: ${[after.name, after.preis && 'Paketpreis ' + after.preis].filter(Boolean).join(', ')}` : 'Getränkepaket entfernt'); T.set(k, d);
+      });
+      if (r.e) fail('Nicht gespeichert – ' + r.e); if (r.skip) return 'Keine Änderung nötig – das Getränkepaket ist schon so.';
+      return after ? `Getränkepaket gespeichert: ${after.name ? '„' + after.name + '“' : '(ohne Namen)'}${after.preis ? ', Paketpreis ' + after.preis : ''}. In der App erscheint es nach „Neu laden“.` : 'Getränkepaket-Angaben entfernt – die App schreibt jetzt neutral „Getränkepaket“.';
     },
     async getraenke_loeschen(a) {
       const gn = clean(a.gruppe, 60), sn = a.abschnitt != null ? clean(a.abschnitt, 60) : null, nm = a.name != null ? clean(a.name, 80) : null;

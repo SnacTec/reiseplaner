@@ -155,7 +155,7 @@ Fragen-Kennungen `k` kommen aus dem Inhalt (eigene Fragen: Frage + Antwort, Land
 **Welche Reise der Konnektor nimmt:** Angabe `reise`, sonst laufende → nächste → zuletzt vergangene (docs/MCP.md, „Welche Reise?“).
 
 **„Über den Ort“/„Tipps vor Ort“ vom Konnektor:** Tag `kiInfo:{uid,at}` (🤖 bei „Über den Ort“), Tipps `ki`; Protokoll col `portinfo` bzw. `poi` (doc `<Tag>:<id>`).
-**Getränkekarte vom Konnektor:** `ships/<id>.drinks` (JSON) – Getränke können `ki` tragen; `drinksUpdated` (Zeitstempel) für den Hinweis „Neu laden“; Protokoll col `drink`.
+**Getränkekarte vom Konnektor:** `ships/<id>.drinks` (JSON) – Getränke können `ki` tragen; `paket {name, preis}` und je Getränk `pp` (Paketpreis) steuern Legende und Schild (kein fester Paketname im Code; Protokoll doc `§paket`); `drinksUpdated` (Zeitstempel) für den Hinweis „Neu laden“; Protokoll col `drink`.
 Die Reise-Kopie auf dem Gerät (IndexedDB) trägt `shipStamp` (drinksUpdated + Längen von Deckplan/Karte); weicht das Schiff davon ab,
 lädt der Lader neu, auch wenn sich das Reise-Dokument nicht geändert hat.
 **Orte je Ausflug:** `ports[Tag].ex[].orte = [{n, lat, lon}]` (App: „📍 Orte ›“, Konnektor: Suche nahe dem Hafen).

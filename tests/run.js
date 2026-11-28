@@ -419,6 +419,18 @@ test('getränke von Claude: 🤖 in der Karte, Rückgängig (entferntes zurück,
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('getränkepaket aus den Daten: Legende/Schild ohne festen Namen, ohne Paketpreis kein Preis-Schild, Rückgängig des Pakets', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  const leg = async () => { await p.evaluate(() => drinksDlg()); await p.waitForTimeout(300); const r = await p.evaluate(() => ({ t: document.querySelector('#dlg').innerText, pk3: [...document.querySelectorAll('#dlg .drow .pk3')].map(x => x.textContent + '|' + x.title) })); await p.evaluate(() => closeDlg()); return r; };
+  let r = await leg(); ok(/im Paket Beispiel-Paket \(erfunden\) enthalten/.test(r.t) && /mit Beispiel-Paket \(erfunden\) nur 2 €/.test(r.t) && !/My Drinks|3 €/.test(r.t), 'Legende mit Paket: ' + r.t.slice(0, 300));
+  ok(r.pk3.length === 1 && r.pk3[0] === '2 €|Mit Beispiel-Paket (erfunden) nur 2 €', 'Schild: ' + r.pk3);
+  r = await p.evaluate(() => { const b = DRINKS.paket; window.confirm = () => true; kiUndo({ id: 'k9', col: 'drink', doc: '§paket', before: null, after: b }); return DRINKS.paket; });
+  ok(r === undefined, 'Paket-Rückgängig');
+  await p.evaluate(() => DRINKS.groups.forEach(g => g.secs.forEach(s => s.items.forEach(i => delete i.pp))));
+  r = await leg(); ok(/im Getränkepaket enthalten/.test(r.t) && !/nur /.test(r.t) && !r.pk3.length, 'ohne Paketpreis: ' + r.t.slice(0, 300));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

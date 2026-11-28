@@ -966,7 +966,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='28.11. · R123';
+const APP_VER='28.11. · R124';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -999,7 +999,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest&&e.target.c
    Rückgängig setzt den Stand vor der Änderung über die normalen Speicherwege der App (Plan, Aufgaben, Ausflüge, Abendessen). */
 async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(40).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
 const kiWho=u=>{const m=MEMBERS.find(x=>x.id===u);return m?m.n:''};
-const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
+const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h','pp'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
 function kiProj(L,x){if(!x)return null;if(L.col==='dinner'){const d=+L.doc;return {s:(x.skip||[]).includes(d),o:(x.ov||{})[d]||null}}const o={};(KIK[L.col]||[]).forEach(k=>o[k]=x[k]??null);return o}
 function kiCur(L){
   if(L.col==='planitems'){for(const [d,a] of Object.entries(plan)){const it=(a||[]).find(x=>x.id===L.doc);if(it)return {...it,d:+d}}return null}
@@ -1007,6 +1007,7 @@ function kiCur(L){
   if(L.col==='picks'){const k=(L.after||L.before||{}).k;return k in picks?{k,v:picks[k]}:null}
   if(L.col==='ex'){const [d,c]=String(L.doc).split(/:(.*)/s),p=byDay(+d);return (p&&(p.ex||[]).find(x=>String(x.c)===c))||null}
   if(L.col==='poi'){const [d,c]=String(L.doc).split(/:(.*)/s),p=byDay(+d);return (p&&(p.pois||[]).find(x=>String(x.id)===c))||null}
+  if(L.col==='drink'&&L.doc==='§paket')return DRINKS.paket||null;
   if(L.col==='drink'){const [g,s,n]=String(L.doc).split('|'),G=(DRINKS.groups||[]).find(x=>x.n===g),S2=G&&(G.secs||[]).find(x=>x.n===s);return (S2&&(S2.items||[]).find(x=>x.n===n))||null}
   if(L.col==='portinfo'){const p=byDay(+L.doc);if(!p)return null;const o={};KI_PI.forEach(k=>{if(p[k]!=null&&!(Array.isArray(p[k])&&!p[k].length)&&p[k]!=='')o[k]=p[k]});return o}
   if(L.col==='dinner')return DIN;return null}
@@ -1044,7 +1045,7 @@ async function drinkSave(mut){window.__ownSave=Date.now();mut(DRINKS);if(window.
   await FBX.real.runTransaction(async tx=>{const d=await tx.get(ref);let g=null;try{g=JSON.parse((d.exists&&d.data().drinks)||'null')}catch(e){}if(!g||!Array.isArray(g.groups))g={groups:[]};mut(g);tx.set(ref,{drinks:JSON.stringify(g),drinksUpdated:Date.now()},{merge:true})});
   if(window.__dropCopy)window.__dropCopy(TRIP_ID)}
 async function kiDrinkUndo(L){const [gn,sn,n]=String(L.doc).split('|'),B=L.before;
-  const put=g=>{g.groups=g.groups||[];let G=g.groups.find(x=>x.n===gn);if(!G){if(!B)return;G={n:gn,secs:[]};g.groups.push(G)}G.secs=G.secs||[];let S2=G.secs.find(x=>x.n===sn);if(!S2){if(!B)return;S2={n:sn,pr:'',nt:'',items:[]};G.secs.push(S2)}
+  const put=L.doc==='§paket'?g=>{if(B)g.paket=JSON.parse(JSON.stringify(B));else delete g.paket}:g=>{g.groups=g.groups||[];let G=g.groups.find(x=>x.n===gn);if(!G){if(!B)return;G={n:gn,secs:[]};g.groups.push(G)}G.secs=G.secs||[];let S2=G.secs.find(x=>x.n===sn);if(!S2){if(!B)return;S2={n:sn,pr:'',nt:'',items:[]};G.secs.push(S2)}
     S2.items=S2.items||[];const i=S2.items.findIndex(x=>x.n===n),b=B&&JSON.parse(JSON.stringify(B));if(b){if(i>=0)S2.items[i]=b;else S2.items.push(b)}else if(i>=0)S2.items.splice(i,1)};
   L.undone=true;try{await drinkSave(put)}catch(e){undoToast('Speichern fehlgeschlagen: '+(e.message||e),null,4000);return}
   if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail)}
@@ -3114,9 +3115,16 @@ function favLetter(cb){openSheet('<div class="hd"><h3 style="margin:0">Wer bist 
 function favToggle(k){if(!FAV.l){favLetter(()=>{FAV.k.add(k);favSave();favPush();drinksDlg()});return}
   const re=()=>{favSave();favPush();if(drkRb&&document.getElementById('drb'))drkRb()};
   if(FAV.k.has(k)){FAV.k.delete(k);re();undoToast((k.split('|')[1]||k)+' aus Favoriten entfernt.',()=>{FAV.k.add(k);re()})}else{FAV.k.add(k);re()}}
-const pk=i=>{const on=i.k&&i.k.includes('M');return i.m3?'<span class="pk3'+(on?'':' no')+'" title="Mit My Drinks nur 3 €">3 €</span>':'<i class="pkd'+(on?'':' no')+'" title="Im Paket My Drinks enthalten"></i>'}
+/* Getränkepaket aus den Daten (DRINKS.paket = {name, preis}); je Getränk k:'M' = im Paket, pp = „mit Paket nur …“ (altes Feld m3 = Paketpreis) */
+const PKG=()=>{const p=(DRINKS&&DRINKS.paket)||{};return {name:String(p.name||'').trim(),preis:String(p.preis||'').trim()}};
+const ppOf=i=>i.pp?String(i.pp):i.m3?(PKG().preis||'Paketpreis'):'';
+const pk=i=>{const on=i.k&&i.k.includes('M'),pp=ppOf(i),P=PKG();return pp?'<span class="pk3'+(on?'':' no')+'" title="'+esc(P.name?'Mit '+P.name+' nur '+pp:'Mit Getränkepaket nur '+pp)+'">'+esc(pp)+'</span>':'<i class="pkd'+(on?'':' no')+'" title="'+esc(P.name?'Im Paket '+P.name+' enthalten':'Im Getränkepaket enthalten')+'"></i>'};
 let drkF='all';
 function favPersons(){const p=[];if(FAV.l||FAV.k.size)p.push({l:FAV.l||'?',k:FAV.k,me:1});FAV.o.forEach(x=>{if((x.k||[]).length)p.push({l:x.l,k:new Set(x.k),me:0})});return p}
+function drkLegend(){const P=PKG(),all=(DRINKS.groups||[]).flatMap(g=>(g.secs||[]).flatMap(x=>x.items||[])),pps=[...new Set(all.map(ppOf).filter(Boolean))],n=P.name;
+  return (all.some(i=>i.k&&i.k.includes('M'))?'<i class="pkd"></i> '+(n?'im Paket '+esc(n)+' enthalten':'im Getränkepaket enthalten'):'')+
+    (pps.length?' · <span class="pk3">'+esc(pps.length===1?pps[0]:'€')+'</span> '+(n?'mit '+esc(n):'mit Paket')+' nur '+esc(pps.length===1?pps[0]:'zum Vorteilspreis'):'')+
+    (all.some(i=>i.h)?' · <b>ⓘ</b> antippen für Herkunft &amp; Geschichte (ohne Gewähr)':'')}
 function drinksDlg(){
   const X='<div class="hd"><h3 style="margin:0">Getränkekarte</h3><button class="x" data-close aria-label="Schließen">✕</button></div>';
   if(!DRINKS||!DRINKS.groups||!DRINKS.groups.length){openSheet(X+'<p>Die aktuelle Getränkekarte ist noch nicht hinterlegt.</p>',()=>asPage());return}
@@ -3138,7 +3146,7 @@ function drinksDlg(){
     const chips=P.length>1?'<div class="drtabs"><button class="chip'+(drkF==='all'?' on':'')+'" data-ff="all">Alle</button>'+blocks.map(x=>'<button class="chip'+(drkF===x.id?' on':'')+'" data-ff="'+esc(x.id)+'">'+esc(x.id==='both'?'Beide':nm(x.id))+'</button>').join('')+'</div>':'';
     const shown=blocks.filter(x=>drkF==='all'||drkF===x.id);
     return chips+shown.map(x=>{const h=secs(DRINKS.groups,k=>x.pred(k));return h?'<div class="fblk"><div class="fbh">'+(x.l?FSTAR(x.l,0):'')+'<span>'+esc(x.h)+'</span></div>'+h+'</div>':''}).join('')||'<p class="empty">Hier ist noch nichts markiert.</p>'};
-  openSheet(X+'<div class="sfield"><svg class="sfi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="drq" type="search" placeholder="Getränk suchen" value="'+esc(drkQ)+'" autocomplete="off"><button type="button" class="sfx" aria-label="Eingabe löschen">✕</button></div><p class="src" style="margin:0 0 8px"><i class="pkd"></i> im Paket My Drinks enthalten · <span class="pk3">3 €</span> mit My Drinks nur 3 € · <b>ⓘ</b> antippen für Herkunft &amp; Geschichte (ohne Gewähr)</p><div class="drtabs" id="drt"><button class="chip'+(drkG===-1?' on':'')+'" data-g="-1">★ Favoriten</button>'+DRINKS.groups.map((g,i)=>'<button class="chip'+(i===drkG?' on':'')+'" data-g="'+i+'">'+esc(g.n)+'</button>').join('')+'</div><div id="drb">'+body()+'</div><p class="src">'+esc(DRINKS.stand)+'</p>',d=>{asPage();
+  openSheet(X+'<div class="sfield"><svg class="sfi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="drq" type="search" placeholder="Getränk suchen" value="'+esc(drkQ)+'" autocomplete="off"><button type="button" class="sfx" aria-label="Eingabe löschen">✕</button></div><p class="src" style="margin:0 0 8px">'+drkLegend()+'</p><div class="drtabs" id="drt"><button class="chip'+(drkG===-1?' on':'')+'" data-g="-1">★ Favoriten</button>'+DRINKS.groups.map((g,i)=>'<button class="chip'+(i===drkG?' on':'')+'" data-g="'+i+'">'+esc(g.n)+'</button>').join('')+'</div><div id="drb">'+body()+'</div><p class="src">'+esc(DRINKS.stand)+'</p>',d=>{asPage();
     const rb=()=>{d.querySelector('#drb').innerHTML=body();d.querySelectorAll('#drt .chip').forEach(c=>c.classList.toggle('on',+c.dataset.g===drkG&&!drkQ.trim()))};
     d.querySelector('#drq').oninput=e=>{drkQ=e.target.value;rb()};
     d.querySelectorAll('#drt .chip').forEach(c=>c.onclick=()=>{drkG=+c.dataset.g;drkQ='';d.querySelector('#drq').value='';rb();d.scrollTop=0});

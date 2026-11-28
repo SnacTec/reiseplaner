@@ -64,6 +64,7 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
   - **Getränkekarte** (am Schiff, gilt für alle Reisen mit diesem Schiff): lesen (`getraenke`, Filter Gruppe/Suche/nur Paket),
     eintragen/ändern je Abschnitt (`getraenke_setzen`, bis 150 auf einmal, `ersetzen` = neue Karte: Fehlendes wird entfernt),
     löschen von Getränk, Abschnitt oder Gruppe (`getraenke_loeschen`, nur auf Bitte). 🤖 und Rückgängig in der App.
+    Getränkepaket (Name, üblicher Vorteilspreis) mit `getraenkepaket_setzen`; je Getränk `paketpreis` in `getraenke_setzen`.
 - **Nie:** Reisen direkt anlegen (nur als Entwurf, siehe unten) oder löschen, Stationen/Zeiten, An-/Abreise, Unterkünfte, Dateien, private Listen.
 - Orte sucht der Server selbst, nahe der Station. Auf See gehen nur Orte an Bord, an Land nur mit „an Bord: …“.
 - Gibt es eine Überschneidung, speichert Claude nichts und fragt nach.

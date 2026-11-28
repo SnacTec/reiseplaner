@@ -442,6 +442,10 @@
   },
   "drinks": {
    "stand": "Erfundene Getränkekarte (Beispiel).",
+   "paket": {
+    "name": "Beispiel-Paket (erfunden)",
+    "preis": "2 €"
+   },
    "groups": [
     {
      "n": "Cocktails",
@@ -462,7 +466,8 @@
          "n": "Blaue Bucht (erfunden)",
          "p": "8,50 €",
          "d": "Wodka, Blue Curaçao, Zitrone",
-         "k": ""
+         "k": "",
+         "pp": "2 €"
         }
        ]
       }

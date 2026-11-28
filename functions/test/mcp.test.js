@@ -685,6 +685,20 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const L = docs('kilog').filter(x => x.col === 'drink'); assert.ok(L.length >= 7); assert.ok(L.some(x => x.doc === 'Cocktails|Beispiel-Cocktails|Blaue Bucht (erfunden)' && x.after === null));
     S.D.set('ships/' + ex.ship.id, { json: JSON.stringify(ex.ship.data), drinks: JSON.stringify(ex.ship.drinks) });   // zurück für spätere Tests
   });
+
+  await test('getränkepaket: lesen (Name, Paketpreis je Getränk), festlegen/entfernen, paketpreis über getraenke_setzen, Protokoll', async () => {
+    const a = (await W(RT.access_token, 'getraenke', {})).t; assert.match(a, /Getränkepaket: „Beispiel-Paket \(erfunden\)“, Paketpreis 2 €/); assert.match(a, /Blaue Bucht \(erfunden\) · 8,50 € · mit Paket 2 €/);
+    const r = await W(WT.access_token, 'getraenkepaket_setzen', { name: 'Testpaket (erfunden)', preis: '3 €' }); assert.ok(!r.err, r.t);
+    assert.deepEqual(drk().paket, { name: 'Testpaket (erfunden)', preis: '3 €' });
+    assert.match((await W(WT.access_token, 'getraenkepaket_setzen', { name: 'Testpaket (erfunden)' })).t, /Keine Änderung/);
+    assert.ok((await W(WT.access_token, 'getraenkepaket_setzen', {})).err, 'ohne Angaben');
+    await W(WT.access_token, 'getraenkepaket_setzen', { name: '', preis: '' }); assert.equal(drk().paket, undefined);
+    assert.match((await W(RT.access_token, 'getraenke', {})).t, /Getränkepaket: nicht hinterlegt/);
+    await W(WT.access_token, 'getraenke_setzen', { gruppe: 'Cocktails', abschnitt: 'Beispiel-Cocktails', getraenke: [{ name: 'Fantasia (erfunden)', paketpreis: '4 €' }, { name: 'Blaue Bucht (erfunden)', paketpreis: '' }] });
+    const it = drk().groups[0].secs[0].items; assert.equal(it[0].pp, '4 €'); assert.ok(!('pp' in it[1]), 'pp leer = entfernt');
+    const L = docs('kilog').filter(x => x.col === 'drink' && x.doc === '§paket'); assert.equal(L.length, 2); assert.ok(L.some(x => x.before.preis === '2 €' && x.after.preis === '3 €') && L.some(x => x.after === null));
+    S.D.set('ships/' + ex.ship.id, { json: JSON.stringify(ex.ship.data), drinks: JSON.stringify(ex.ship.drinks) });
+  });
   await test('reisen: Feld reise in allen Werkzeugen mit Reisedaten, nicht bei Entwürfen', async () => {
     const tl = (await (await rpc(WT.access_token, 'tools/list')).json()).result.tools;
     for (const t of tl) { const has = !!t.inputSchema.properties.reise; if (['reisen', 'reise_format'].includes(t.name)) assert.ok(!has, t.name); else if (['reise_pruefen', 'reise_entwurf_speichern'].includes(t.name)) assert.equal(t.inputSchema.properties.reise.type, 'object', t.name); else assert.ok(has && t.inputSchema.properties.reise.type === 'string', t.name); }

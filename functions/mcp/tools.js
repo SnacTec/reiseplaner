@@ -161,10 +161,13 @@ function getraenke(v, X, a) {
   const g = v.ship && v.ship.drinks; if (!g || !g.groups.length) return HEAD + (v.meta.ship ? 'Für dieses Schiff ist noch keine Getränkekarte hinterlegt.' : 'Diese Reise hat kein Schiff.');
   const q = a.suche ? nrm(a.suche) : '', gf = a.gruppe ? nrm(a.gruppe) : '', L = [];
   if (g.stand) L.push('Stand der Karte: ' + clean(g.stand, 120));
+  const P = g.paket && typeof g.paket === 'object' ? g.paket : {}, pn = P.name ? clean(P.name, 60) : '';
+  L.push('Getränkepaket: ' + (pn || P.preis ? [pn ? '„' + pn + '“' : '(ohne Namen)', P.preis ? 'Paketpreis ' + clean(P.preis, 20) : ''].filter(Boolean).join(', ') : 'nicht hinterlegt (getraenkepaket_setzen)'));
+  const ppOf = i => i.pp ? clean(i.pp, 20) : i.m3 ? (P.preis ? clean(P.preis, 20) : 'Paketpreis') : '';
   g.groups.forEach(gr => { if (gf && !nrm(gr.n).includes(gf)) return; const S2 = [];
     (gr.secs || []).forEach(se => { const I = (se.items || []).filter(i => i && (!a.nur_paket || /M/.test(i.k || '')) && (!q || nrm(i.n + ' ' + (i.d || '')).includes(q)));
       if (!I.length && (q || a.nur_paket)) return;
-      S2.push(`  ${clean(se.n, 60)}${se.pr ? ' (' + clean(se.pr, 40) + ')' : ''}${se.nt ? ' – ' + clean(se.nt, 200) : ''}:\n` + (I.length ? I.map(i => `  - ${clean(i.n, 80)}${i.p ? ' · ' + clean(i.p, 20) : ''}${/M/.test(i.k || '') ? ' · im Paket' : ''}${i.d ? ' · ' + clean(i.d, 200) : ''}${i.ki ? ' · 🤖' : ''}${a.mit_geschichte && i.h ? '\n    Geschichte: ' + clean(i.h, 600) : ''}`).join('\n') : '  - (leer)')); });
+      S2.push(`  ${clean(se.n, 60)}${se.pr ? ' (' + clean(se.pr, 40) + ')' : ''}${se.nt ? ' – ' + clean(se.nt, 200) : ''}:\n` + (I.length ? I.map(i => `  - ${clean(i.n, 80)}${i.p ? ' · ' + clean(i.p, 20) : ''}${/M/.test(i.k || '') ? ' · im Paket' : ''}${ppOf(i) ? ' · mit Paket ' + ppOf(i) : ''}${i.d ? ' · ' + clean(i.d, 200) : ''}${i.ki ? ' · 🤖' : ''}${a.mit_geschichte && i.h ? '\n    Geschichte: ' + clean(i.h, 600) : ''}`).join('\n') : '  - (leer)')); });
     if (S2.length) L.push(`${clean(gr.n, 60)}:\n` + S2.join('\n')); });
   return HEAD + 'Getränkekarte' + (v.ship ? '' : '') + ':\n' + (L.length ? L.join('\n') : 'Nichts gefunden.');
 }
@@ -296,8 +299,10 @@ function WRITE_TOOLS() {
         abschnitt_hinweis: S('Hinweis zum Abschnitt', { maxLength: 200 }), stand: S('Stand der Karte, z. B. „Bordkarte vom 03.01.2027“', { maxLength: 120 }), ersetzen: { type: 'boolean', description: 'true = Abschnitt komplett durch die Liste ersetzen' },
         getraenke: { type: 'array', minItems: 1, maxItems: 150, description: 'Getränke', items: { type: 'object', additionalProperties: false, required: ['name'], properties: {
           name: S('Name', { minLength: 1, maxLength: 80 }), preis: S('Preis als Text, z. B. „8,50 €“; leer = entfernen', { maxLength: 20 }), beschreibung: S('Zutaten/Beschreibung (max. 200)', { maxLength: 400 }),
-          im_paket: { type: 'boolean', description: 'im Getränkepaket enthalten' }, geschichte: S('Kurze Hintergrundgeschichte (max. 600)', { maxLength: 1200 }) } } } },
+          im_paket: { type: 'boolean', description: 'im Getränkepaket enthalten' }, paketpreis: S('Vorteilspreis mit Getränkepaket, z. B. „3 €“; leer = entfernen', { maxLength: 20 }), geschichte: S('Kurze Hintergrundgeschichte (max. 600)', { maxLength: 1200 }) } } } },
       ['gruppe', 'abschnitt', 'getraenke'], (v, X, a, w) => drinkWriter(w).getraenke_setzen(a), { destructiveHint: true, idempotentHint: true }),
+    W('getraenkepaket_setzen', 'Getränkepaket festlegen', 'Name des Getränkepakets und üblicher Vorteilspreis (z. B. „3 €“) für die Legende der Getränkekarte. Leerer Text entfernt die Angabe. Nur Angaben aus der Bordkarte bzw. vom Nutzer.',
+      { name: S('Name des Pakets laut Bordkarte', { maxLength: 60 }), preis: S('üblicher Vorteilspreis mit Paket, z. B. „3 €“', { maxLength: 20 }) }, [], (v, X, a, w) => drinkWriter(w).getraenkepaket_setzen(a), { destructiveHint: true, idempotentHint: true }),
     W('getraenke_loeschen', 'Getränke löschen', 'Löscht ein Getränk (gruppe + abschnitt + name), einen ganzen Abschnitt (gruppe + abschnitt) oder eine ganze Gruppe (nur gruppe) aus der Getränkekarte. NUR auf ausdrückliche Bitte – vorher nennen, was gelöscht wird. Rückgängig in der App möglich.',
       { gruppe: S('Gruppe', { minLength: 1, maxLength: 60 }), abschnitt: S('Abschnitt', { maxLength: 60 }), name: S('Getränk', { maxLength: 80 }) }, ['gruppe'], (v, X, a, w) => drinkWriter(w).getraenke_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('letzte_aenderungen', 'Letzte Änderungen', 'Zeigt, was Claude zuletzt in dieser Reise eingetragen oder geändert hat.',

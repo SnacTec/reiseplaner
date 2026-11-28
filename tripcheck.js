@@ -160,6 +160,11 @@
         x[2].forEach((v, j) => { if (!Array.isArray(v) || !v[0] || !isNum(v[1]) || !DK.includes(v[2])) err(`Deck ${x[0]}, Ort ${j + 1}: Format ["Name", Position 0–100, Art (${DK.join('|')}), Seite −1…1, "Beschreibung"].`); }); });
       Object.entries(sd.cab || {}).forEach(([dk, str]) => { if (typeof str !== 'string' || !/^\d+,\d+,[01],-?\d+(;\d+,\d+,[01],-?\d+)*;?$/.test(str)) err(`ship.data.cab["${dk}"]: Format "Kabine,Position,Seite(0/1),Querlage;…".`); });
       if (s.drinks && !Array.isArray(s.drinks.groups)) err('ship.drinks.groups muss eine Liste sein.');
+      else if (s.drinks) {
+        const pk = s.drinks.paket;
+        if (pk != null && (typeof pk !== 'object' || Array.isArray(pk) || ['name', 'preis'].some(k => pk[k] != null && typeof pk[k] !== 'string'))) err('ship.drinks.paket: Format { "name": "…", "preis": "3 €" } (beides Text, optional).');
+        s.drinks.groups.forEach((g, i) => ((g && g.secs) || []).forEach(se => ((se && se.items) || []).forEach(x => { if (x && x.pp != null && typeof x.pp !== 'string') err(`ship.drinks: „${x.n || '?'}“ – pp (Paketpreis) muss Text sein, z. B. "3 €".`); })));
+      }
       if (!sd.cab) sd.cab = {}; if (!sd.lifts) sd.lifts = {};
     } else if (t.ship) { err(`trip.ship ist "${t.ship}", aber "ship" fehlt in der Datei.`); }
     return { ok: !E.length, errors: E, warnings: W, fixes: F, trip: o };
