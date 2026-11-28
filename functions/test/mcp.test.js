@@ -349,10 +349,10 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     } finally { C.LIMITS.writePerHour = old; }
     clock = T0;
   });
-  await test('schreiben: nichts Privates in Antworten, Notizen gekürzt, Protokoll ohne Fremdes', async () => {
+  await test('schreiben: nichts Privates in Antworten, Notizen auf 1000 gekürzt, Protokoll ohne Fremdes', async () => {
     WT = await tokens({ access: 'write' });
-    const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Lang', notiz: 'x'.repeat(600) }); assert.equal(r.err, false, r.t);
-    assert.equal(docs('planitems').find(x => x.n === 'Lang').note.length, 300);
+    const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Lang', notiz: 'x'.repeat(1400) }); assert.equal(r.err, false, r.t);
+    assert.equal(docs('planitems').find(x => x.n === 'Lang').note.length, 1000);
     const all = docs('kilog').map(x => JSON.stringify(x)).join(' ') + r.t;
     for (const bad of ['23A', 'BUCH123', 'AUFGABEGEHEIM', 'anna@example.com', '8346']) assert.ok(!all.includes(bad), bad);
   });
@@ -626,6 +626,14 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     assert.match((await W(WT.access_token, 'tipp_loeschen', { tag: 2, id: q.id })).t, /im Tagesplan eingeplant/); S.D.delete('trips/' + id + '/planitems/eq');
     const d = await W(WT.access_token, 'tipp_loeschen', { tag: 2, id: q.id }); assert.ok(!d.err, d.t); assert.equal(portOf(2).pois.length, n0);
     assert.equal(docs('kilog').filter(x => x.col === 'poi').length, 4);
+  });
+  await test('notizen: Eintrag und Aufgabe bis 1000 Zeichen ungekürzt (wie in der App), länger wird gekürzt', async () => {
+    const n = 'Zeile eins.\n' + 'x'.repeat(900);
+    const a = await W(WT.access_token, 'aufgabe_anlegen', { text: 'Lange Notiz', notiz: n }); assert.ok(!a.err, a.t);
+    assert.equal(docs('tasks').find(t => t.text === 'Lange Notiz').note, n);
+    const e = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Lange Notiz', notiz: n }); assert.ok(!e.err, e.t);
+    assert.equal(docs('planitems').find(t => t.n === 'Lange Notiz').note, n);
+    await W(WT.access_token, 'aufgabe_anlegen', { text: 'Zu lang', notiz: 'y'.repeat(1500) }); assert.equal(docs('tasks').find(t => t.text === 'Zu lang').note.length, 1000);
   });
   await test('reisen: Feld reise in allen Werkzeugen mit Reisedaten, nicht bei Entwürfen', async () => {
     const tl = (await (await rpc(WT.access_token, 'tools/list')).json()).result.tools;

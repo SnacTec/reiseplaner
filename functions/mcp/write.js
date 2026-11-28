@@ -72,7 +72,7 @@ function writer(W) {
     if (a.uhrzeit != null) { if (a.uhrzeit !== '' && !HM.test(a.uhrzeit)) fail('Uhrzeit bitte als HH:MM (24 Std., Ortszeit).'); o.at = a.uhrzeit; }
     if (a.dauer_min != null) o.s = Math.max(5, Math.min(720, a.dauer_min | 0));
     if (a.weg_min != null) o.t = Math.max(0, Math.min(240, a.weg_min | 0));
-    if (a.notiz != null) o.note = note(a.notiz);
+    if (a.notiz != null) o.note = note(a.notiz, 1000);   // wie in der App (Eintrag: maxlength 1000)
     return o;
   };
   const line = (d, it) => `Tag ${d} · ${it.at ? it.at + '–' + hm(tm(it.at) + (+it.s || 60)) : 'ohne Uhrzeit'} „${it.n}“`;
@@ -139,7 +139,7 @@ function writer(W) {
       let l = L.length === 1 ? L[0] : null;
       if (a.liste) { const q = nrm(a.liste); l = L.find(x => nrm(x.name) === q) || L.find(x => nrm(x.name).includes(q) || q.includes(nrm(x.name))) || null; if (!l) fail(`Die Liste „${clean(a.liste, 40)}“ gibt es nicht. Listen: ${L.map(x => '„' + clean(x.name, 40) + '“').join(', ')}.`); }
       if (!l) return `In welche Liste? Es gibt: ${L.map(x => '„' + clean(x.name, 40) + '“').join(', ')}. Bitte nachfragen und mit liste erneut aufrufen.`;
-      const id = nid('t'), doc = { ts: now, done: false, text, who: '', due: a.faellig || '', list: l.id, note: a.notiz ? note(a.notiz) : '', subs: [], ki: ki(true) };
+      const id = nid('t'), doc = { ts: now, done: false, text, who: '', due: a.faellig || '', list: l.id, note: a.notiz ? note(a.notiz, 1000) : '', subs: [], ki: ki(true) };
       await S.txn(async T => { T.set(base + 'tasks/' + id, doc); const [lk, ld] = logDoc('aufgabe_anlegen', 'tasks', id, null, doc, `Aufgabe „${text}“ angelegt (${l.name})`); T.set(lk, ld); });
       return `Aufgabe angelegt in „${clean(l.name, 40)}“: ${text}${doc.due ? ' (fällig ' + doc.due + ')' : ''} [${id}]`;
     },

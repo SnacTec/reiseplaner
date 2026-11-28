@@ -214,7 +214,7 @@ function WRITE_TOOLS() {
   const ENTRY = { name: S('Was, z. B. „Schnorcheln“ (max. 80 Zeichen)', { minLength: 1, maxLength: 80 }), uhrzeit: S('Beginn HH:MM in Ortszeit; leer = ohne Uhrzeit', { maxLength: 5 }),
     dauer_min: I('Dauer in Minuten (Standard 60)', 5, 720), weg_min: I('Weg dorthin in Minuten (nur an Land)', 0, 240),
     ort: S('Ort als Suchtext (z. B. „Playa Dorada, Puerto Plata“) oder „an Bord: <Name aus dem Deckplan>“; der Server sucht selbst – nie Koordinaten erfinden. Leer = Ort entfernen', { maxLength: 100 }),
-    notiz: S('Notiz (max. 300 Zeichen)', { maxLength: 600 }) };
+    notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }) };
   const W = (name, title, description, props, required, run, ann) => ({ name, title, description, write: true, inputSchema: { type: 'object', additionalProperties: false, properties: props, required }, ann, run });
   return [
     W('eintrag_anlegen', 'Eintrag anlegen', 'Legt einen eigenen Eintrag im Tagesplan an (optional täglich wiederholt bis bis_tag). Vorher tag_plan lesen. Bei Überschneidung wird nichts gespeichert, sondern gemeldet – dann nachfragen und mit ueberschneidung erneut aufrufen.',
@@ -226,7 +226,7 @@ function WRITE_TOOLS() {
     W('eintrag_loeschen', 'Eintrag löschen', 'Löscht einen Eintrag, den Claude selbst angelegt hat (andere Einträge bitte in der App löschen).',
       { id: S('Kennung aus tag_plan', { maxLength: 60 }) }, ['id'], (v, X, a, w) => writer(w).eintrag_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('aufgabe_anlegen', 'Aufgabe anlegen', 'Legt eine Aufgabe in einer gemeinsamen ToDo-Liste an. Gibt es mehrere Listen und keine Angabe, wird nachgefragt.',
-      { text: S('Aufgabe (max. 120 Zeichen)', { minLength: 1, maxLength: 120 }), liste: S('Name der Liste', { maxLength: 60 }), faellig: S('Fällig am JJJJ-MM-TT', { maxLength: 10 }), notiz: S('Notiz', { maxLength: 600 }) },
+      { text: S('Aufgabe (max. 120 Zeichen)', { minLength: 1, maxLength: 120 }), liste: S('Name der Liste', { maxLength: 60 }), faellig: S('Fällig am JJJJ-MM-TT', { maxLength: 10 }), notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }) },
       ['text'], (v, X, a, w) => writer(w).aufgabe_anlegen(a), { destructiveHint: false, idempotentHint: false }),
     W('aufgabe_erledigt', 'Aufgabe abhaken', 'Hakt eine Aufgabe ab (oder macht sie mit erledigt = false wieder offen). Kennung aus aufgaben.',
       { id: S('Kennung aus aufgaben', { maxLength: 60 }), erledigt: { type: 'boolean', description: 'Standard true' } }, ['id'], (v, X, a, w) => writer(w).aufgabe_erledigt(a), { destructiveHint: false, idempotentHint: true }),
