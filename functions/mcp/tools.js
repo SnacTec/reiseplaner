@@ -5,7 +5,7 @@
 const path = require('path');
 const RPDP = require(path.join(__dirname, '..', 'dayplan.js'));
 const { clean } = require('./util');
-const { writer, recent, exWriter } = require('./write');
+const { writer, recent, exWriter, drinkWriter } = require('./write');
 const DR = require('./draft');
 
 const TYPE = { sight: 'Sehenswürdigkeit', beach: 'Strand', nature: 'Natur', factory: 'Manufaktur/Fabrik', town: 'Ort/Stadt' };
@@ -156,6 +156,20 @@ function ortInfo(v, X, a) {
   return HEAD + L.join('\n');
 }
 
+// Getränkekarte des Schiffs (Gruppe › Abschnitt › Getränk), optional gefiltert
+function getraenke(v, X, a) {
+  const g = v.ship && v.ship.drinks; if (!g || !g.groups.length) return HEAD + (v.meta.ship ? 'Für dieses Schiff ist noch keine Getränkekarte hinterlegt.' : 'Diese Reise hat kein Schiff.');
+  const q = a.suche ? nrm(a.suche) : '', gf = a.gruppe ? nrm(a.gruppe) : '', L = [];
+  if (g.stand) L.push('Stand der Karte: ' + clean(g.stand, 120));
+  g.groups.forEach(gr => { if (gf && !nrm(gr.n).includes(gf)) return; const S2 = [];
+    (gr.secs || []).forEach(se => { const I = (se.items || []).filter(i => i && (!a.nur_paket || /M/.test(i.k || '')) && (!q || nrm(i.n + ' ' + (i.d || '')).includes(q)));
+      if (!I.length && (q || a.nur_paket)) return;
+      S2.push(`  ${clean(se.n, 60)}${se.pr ? ' (' + clean(se.pr, 40) + ')' : ''}${se.nt ? ' – ' + clean(se.nt, 200) : ''}:\n` + (I.length ? I.map(i => `  - ${clean(i.n, 80)}${i.p ? ' · ' + clean(i.p, 20) : ''}${/M/.test(i.k || '') ? ' · im Paket' : ''}${i.d ? ' · ' + clean(i.d, 200) : ''}${i.ki ? ' · 🤖' : ''}${a.mit_geschichte && i.h ? '\n    Geschichte: ' + clean(i.h, 600) : ''}`).join('\n') : '  - (leer)')); });
+    if (S2.length) L.push(`${clean(gr.n, 60)}:\n` + S2.join('\n')); });
+  return HEAD + 'Getränkekarte' + (v.ship ? '' : '') + ':\n' + (L.length ? L.join('\n') : 'Nichts gefunden.');
+}
+const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
 // Veranstalter-Ausflüge eines Tages (oder aller Tage) mit allen Angaben
 function ausfluege(v, X, a) {
   const all = !(a && (a.tag != null || a.datum || a.wann)), P = all ? v.ports.filter(p => (p.ex || []).length) : [pickDay(v, X, a)];
@@ -180,6 +194,8 @@ const TOOLS = [
   { name: 'aufgaben', title: 'ToDos', description: 'Gemeinsame ToDo-Listen mit offenen Aufgaben (Kennung in eckigen Klammern). alle = true zeigt auch erledigte.', inputSchema: { type: 'object', additionalProperties: false, properties: { alle: { type: 'boolean' } } }, run: aufgaben },
   { name: 'ausfluege', title: 'Veranstalter-Ausflüge', max: 80000, description: 'Veranstalter-Ausflüge mit allen Angaben (Code, Preis, Dauer, Schwierigkeit, Programm, Hinweise, empfohlen, ausverkauft, gewählt). Mit tag/datum/wann für einen Tag, ohne Angabe alle Tage.', inputSchema: DAY, run: ausfluege },
   { name: 'ort_info', title: 'Über den Ort', description: 'Bereich „Über den Ort“ eines Tages: Währung, Kurztext, Beschreibung des Ortes, zu Fuß möglich?, selbst oder Ausflug?, Empfehlung, Tipps auf eigene Faust, Anreise im Hafen. Ohne Angabe: heute.', inputSchema: DAY, run: ortInfo },
+  { name: 'getraenke', title: 'Getränkekarte', max: 120000, description: 'Getränkekarte des Schiffs (Gruppe › Abschnitt › Getränk mit Preis, Beschreibung, „im Paket“). Filter: gruppe, suche (Name/Zutat), nur_paket; mit_geschichte zeigt die Hintergrundgeschichten.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { gruppe: { type: 'string', maxLength: 60 }, suche: { type: 'string', maxLength: 60 }, nur_paket: { type: 'boolean' }, mit_geschichte: { type: 'boolean' } } }, run: getraenke },
   { name: 'tipps', title: 'Tipps vor Ort', description: 'Bereich „Tipps vor Ort“: Sehenswürdigkeiten, Strände usw. eines Reisetags mit Entfernung und kurzer Beschreibung. Ohne Angabe: heute.', inputSchema: DAY, run: tipps },
   { name: 'reisen', title: 'Alle Reisen', noload: true, description: 'Liste aller Reisen (vergangen, laufend, geplant) mit Kennung. Die anderen Werkzeuge nehmen ohne Angabe die laufende bzw. nächste Reise; eine andere mit reise = Kennung oder Titel.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} }, run: (v, X, a, w) => reisenList(w) },
@@ -275,6 +291,15 @@ function WRITE_TOOLS() {
       { tag: I('Reisetag', 1, 400), id: S('Kennung aus tipps', { minLength: 1, maxLength: 60 }) }, ['tag', 'id'], (v, X, a, w) => exWriter(w).tipp_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('ausflug_loeschen', 'Ausflug löschen', 'Löscht einen Veranstalter-Ausflug (code) oder alle Ausflüge eines Tages (alle = true). NUR wenn der Nutzer das ausdrücklich verlangt – vorher nennen, was gelöscht wird, und bestätigen lassen. Rückgängig ist in der App möglich.',
       { tag: I('Reisetag', 1, 400), code: S('Ausflugs-Code', { minLength: 1, maxLength: 12 }), alle: { type: 'boolean', description: 'true = alle Ausflüge dieses Tages löschen' } }, ['tag'], (v, X, a, w) => exWriter(w).ausflug_loeschen(a), { destructiveHint: true, idempotentHint: true }),
+    W('getraenke_setzen', 'Getränke eintragen', 'Trägt Getränke in einen Abschnitt der Getränkekarte des Schiffs ein (z. B. aus einem Foto der aktuellen Bordkarte), bis zu 150 auf einmal. Gruppe/Abschnitt werden angelegt, falls neu. Gleicher Name = aktualisieren. ersetzen = true: Getränke des Abschnitts, die nicht in der Liste stehen, werden entfernt (für eine komplett neue Karte – vorher nachfragen). Nur Angaben aus der Karte übernehmen.',
+      { gruppe: S('Gruppe, z. B. „Cocktails“', { minLength: 1, maxLength: 60 }), abschnitt: S('Abschnitt, z. B. „Klassiker“', { minLength: 1, maxLength: 60 }), abschnitt_preis: S('Preis-Hinweis des Abschnitts, z. B. „je 8,50 €“', { maxLength: 40 }),
+        abschnitt_hinweis: S('Hinweis zum Abschnitt', { maxLength: 200 }), stand: S('Stand der Karte, z. B. „Bordkarte vom 03.01.2027“', { maxLength: 120 }), ersetzen: { type: 'boolean', description: 'true = Abschnitt komplett durch die Liste ersetzen' },
+        getraenke: { type: 'array', minItems: 1, maxItems: 150, description: 'Getränke', items: { type: 'object', additionalProperties: false, required: ['name'], properties: {
+          name: S('Name', { minLength: 1, maxLength: 80 }), preis: S('Preis als Text, z. B. „8,50 €“; leer = entfernen', { maxLength: 20 }), beschreibung: S('Zutaten/Beschreibung (max. 200)', { maxLength: 400 }),
+          im_paket: { type: 'boolean', description: 'im Getränkepaket enthalten' }, geschichte: S('Kurze Hintergrundgeschichte (max. 600)', { maxLength: 1200 }) } } } },
+      ['gruppe', 'abschnitt', 'getraenke'], (v, X, a, w) => drinkWriter(w).getraenke_setzen(a), { destructiveHint: true, idempotentHint: true }),
+    W('getraenke_loeschen', 'Getränke löschen', 'Löscht ein Getränk (gruppe + abschnitt + name), einen ganzen Abschnitt (gruppe + abschnitt) oder eine ganze Gruppe (nur gruppe) aus der Getränkekarte. NUR auf ausdrückliche Bitte – vorher nennen, was gelöscht wird. Rückgängig in der App möglich.',
+      { gruppe: S('Gruppe', { minLength: 1, maxLength: 60 }), abschnitt: S('Abschnitt', { maxLength: 60 }), name: S('Getränk', { maxLength: 80 }) }, ['gruppe'], (v, X, a, w) => drinkWriter(w).getraenke_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('letzte_aenderungen', 'Letzte Änderungen', 'Zeigt, was Claude zuletzt in dieser Reise eingetragen oder geändert hat.',
       {}, [], (v, X, a, w) => recent(w.S, w.trip, w.uid), { readOnlyHint: true }),
   ];

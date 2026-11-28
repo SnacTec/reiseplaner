@@ -46,7 +46,7 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
   - Einträge im Tagesplan anlegen (auch täglich bis Tag N), ändern und löschen. Löschen geht nur bei Einträgen,
     die Claude selbst angelegt hat.
   - Gemeinsame ToDos wie in der App: anlegen (mit Person, Termin, Notiz bis 1000 Zeichen, Unteraufgaben), ändern
-    (`aufgabe_aendern`, auch Liste wechseln und Unteraufgaben abhaken), erledigen/wieder öffnen, löschen (`aufgabe_loeschen`, nur auf Bitte).
+    (`aufgabe_aendern`, auch Liste wechseln und Unteraufgaben abhaken), erledigen/wieder öffnen, löschen (`aufgabe_loeschen`, `getraenke_setzen`, `getraenke_loeschen`, nur auf Bitte).
     Claude sieht dafür die Vornamen der Mitreisenden (wie bei „Person“ in der App).
   - Das Abendessen an einem Tag ausfallen lassen, auf eine andere Zeit legen oder wieder normal setzen.
   - Ausflüge wählen oder abwählen.
@@ -61,6 +61,9 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
     Empfehlung, Tipps auf eigene Faust, Anreise. Nur angegebene Felder, leer = entfernen.
   - **Tipps vor Ort** (`tipps` lesen mit Kennung, `tipps_anlegen`, `tipp_loeschen`): bis zu 15 Tipps je Tag; Lage sucht der
     Server (Suchtext), Entfernung und Planungsdaten werden ergänzt. Löschen nur eigene und nicht eingeplante.
+  - **Getränkekarte** (am Schiff, gilt für alle Reisen mit diesem Schiff): lesen (`getraenke`, Filter Gruppe/Suche/nur Paket),
+    eintragen/ändern je Abschnitt (`getraenke_setzen`, bis 150 auf einmal, `ersetzen` = neue Karte: Fehlendes wird entfernt),
+    löschen von Getränk, Abschnitt oder Gruppe (`getraenke_loeschen`, nur auf Bitte). 🤖 und Rückgängig in der App.
 - **Nie:** Reisen direkt anlegen (nur als Entwurf, siehe unten) oder löschen, Stationen/Zeiten, An-/Abreise, Unterkünfte, Dateien, private Listen.
 - Orte sucht der Server selbst, nahe der Station. Auf See gehen nur Orte an Bord, an Land nur mit „an Bord: …“.
 - Gibt es eine Überschneidung, speichert Claude nichts und fragt nach.
@@ -85,7 +88,7 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
 ## Nutzen
 Einfach fragen, z. B. „Was machen wir heute?“, „Plan für Tag 3“, „Wann geht morgen der Flug?“,
 „Welche Tipps gibt es für den nächsten Hafen?“, mit Eintragen auch „Trag an Tag 5 Schnorcheln von 10 bis 12 ein“.
-Lesende Werkzeuge: `reisen`, `reise_info`, `tag_plan`, `jetzt`, `an_abreise`, `suchen`, `ort_info`, `tipps`, `ausfluege`, `aufgaben`, `reise_format`, `reise_pruefen`.
+Lesende Werkzeuge: `reisen`, `reise_info`, `tag_plan`, `jetzt`, `an_abreise`, `suchen`, `ort_info`, `tipps`, `ausfluege`, `getraenke`, `aufgaben`, `reise_format`, `reise_pruefen`.
 Eintragende: `eintrag_anlegen`, `eintrag_aendern`, `eintrag_loeschen`, `aufgabe_anlegen`, `aufgabe_aendern`, `aufgabe_erledigt`, `aufgabe_loeschen`,
 `abendessen`, `ausflug_waehlen`, `ausfluege_anlegen`, `ausflug_loeschen`, `ort_info_setzen`, `tipps_anlegen`, `tipp_loeschen`, `letzte_aenderungen`, `reise_entwurf_speichern`.
 

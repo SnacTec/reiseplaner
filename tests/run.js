@@ -405,6 +405,20 @@ test('fenster: Griff bleibt beim Scrollen oben, kurzer Zug nach oben vergrößer
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('getränke von Claude: 🤖 in der Karte, Rückgängig (entferntes zurück, neues weg, Abschnitt wird wieder angelegt)', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'); t.ship.drinks.groups[0].secs[0].items[0].ki = { uid: 'u1', at: 1, neu: 1 };
+  const p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(() => drinksDlg()); await p.waitForTimeout(400);
+  ok((await p.evaluate(() => document.querySelectorAll('#dlg .drow .kim').length)) === 1, '🤖 fehlt');
+  const r = await p.evaluate(() => { window.confirm = () => true; closeDlg();
+    const sec = DRINKS.groups[0].secs[0], neu = sec.items[0], weg = { n: 'Weg (erfunden)', p: '7,00 €' };
+    const u1 = kiUndo({ id: 'k1', col: 'drink', doc: 'Cocktails|' + sec.n + '|' + neu.n, before: null, after: neu });
+    const u2 = kiUndo({ id: 'k2', col: 'drink', doc: 'Bier|Fass|' + weg.n, before: weg, after: null });
+    return { u1, u2, names: DRINKS.groups[0].secs[0].items.map(x => x.n), bier: (DRINKS.groups.find(g => g.n === 'Bier') || { secs: [] }).secs.map(s => s.n + ':' + s.items.map(i => i.n).join()) }; });
+  ok(r.u1 && r.u2 && !r.names.includes('Fantasia (erfunden)') && r.bier.join() === 'Fass:Weg (erfunden)', 'Rückgängig: ' + JSON.stringify(r));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 /* ---------- Tagesplan ---------- */
 test('tagesplan: Eintrag hinzufügen und Reihenfolge Ab Schiff → … → Zurück an Bord', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');

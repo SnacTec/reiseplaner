@@ -391,6 +391,77 @@ function exWriter(W) {
   };
 }
 
+/* Getränkekarte (ships/<id>.drinks, gehört zum Schiff – gilt für alle Reisen mit diesem Schiff):
+ *   {stand, groups:[{n, secs:[{n, pr, nt, items:[{n, p, d, k:'M' = im Paket, h, ki}]}]}]}
+ * Protokoll in der Reise (kilog, col 'drink', doc '<Gruppe>|<Abschnitt>|<Name>'), Rückgängig in der App. */
+function drinkWriter(W) {
+  const { S, trip, uid, v } = W, now = W.now(); let seq = 0;
+  const shipId = v.meta.ship; if (!shipId || !/^[\w-]{1,80}$/.test(shipId)) fail('Diese Reise hat kein Schiff – eine Getränkekarte gibt es nur bei Kreuzfahrten.');
+  const key = 'ships/' + shipId, kb = 'trips/' + trip + '/kilog/';
+  const logDoc = (tool, doc, before, after, txt) => [kb + nid('k'), { uid, at: now, n: seq++, tool, col: 'drink', doc: clean(doc, 200), before: before == null ? null : before, after: after == null ? null : after, txt: clean(txt, 160), undone: false }];
+  const same = (a, b) => nrm(a) === nrm(b);
+  async function mutate(fn) {
+    return S.txn(async T => {
+      const s = await T.get(key); if (!s) return { e: 'Das Schiff dieser Reise gibt es nicht (mehr).' };
+      let g = null; try { g = JSON.parse(s.drinks || 'null'); } catch (e) {} if (!g || !Array.isArray(g.groups)) g = { groups: [] };
+      const r = fn(g, T); if (r && (r.e || r.skip)) return r;
+      const json = JSON.stringify(g); if (Buffer.byteLength(json) > 900 * 1024) return { e: 'Die Getränkekarte würde zu groß (Firestore-Grenze).' };
+      T.set(key, { drinks: json, drinksUpdated: now }, true); return r || {};
+    });
+  }
+  const itemOf = x => { const o = { n: clean(x.name, 80) }; if (!o.n) fail('Name fehlt.');
+    if (x.preis != null) o.p = clean(x.preis, 20); if (x.beschreibung != null) o.d = clean(x.beschreibung, 200);
+    if (x.im_paket != null) o.k = x.im_paket ? 'M' : ''; if (x.geschichte != null) o.h = note(x.geschichte, 600); return o; };
+  return {
+    async getraenke_setzen(a) {
+      const gn = clean(a.gruppe, 60), sn = clean(a.abschnitt, 60); if (!gn || !sn) fail('Gruppe und Abschnitt angeben.');
+      const L = a.getraenke.map(itemOf), seen = new Set(); L.forEach(x => { const k = nrm(x.n); if (seen.has(k)) fail(`„${x.n}“ steht doppelt in der Liste.`); seen.add(k); });
+      const out = { neu: 0, geaendert: 0, gleich: 0, entfernt: [] }, ops = [];
+      const r = await mutate((g, T) => {
+        if (a.stand != null) g.stand = clean(a.stand, 120);
+        let gr = g.groups.find(x => same(x.n, gn)); if (!gr) { if (g.groups.length >= 30) return { e: 'Höchstens 30 Gruppen.' }; gr = { n: gn, secs: [] }; g.groups.push(gr); }
+        gr.secs = Array.isArray(gr.secs) ? gr.secs : [];
+        let se = gr.secs.find(x => same(x.n, sn)); if (!se) { if (gr.secs.length >= 40) return { e: 'Höchstens 40 Abschnitte je Gruppe.' }; se = { n: sn, pr: '', nt: '', items: [] }; gr.secs.push(se); }
+        if (a.abschnitt_preis != null) se.pr = clean(a.abschnitt_preis, 40); if (a.abschnitt_hinweis != null) se.nt = clean(a.abschnitt_hinweis, 200);
+        se.items = Array.isArray(se.items) ? se.items : [];
+        const doc = n => gr.n + '|' + se.n + '|' + n;
+        for (const x of L) {
+          const i = se.items.findIndex(y => y && same(y.n, x.n)), cur = i >= 0 ? se.items[i] : null;
+          const nx = { ...(cur || {}), ...x }; if (nx.k === '') delete nx.k; ['d', 'h', 'p'].forEach(k => { if (nx[k] === '') delete nx[k]; });
+          const { ki: k0, ...a0 } = cur || {}, { ki: k1, ...a1 } = nx;
+          if (cur && JSON.stringify(a0) === JSON.stringify(a1)) { out.gleich++; continue; }
+          nx.ki = { uid, at: now, neu: cur ? (cur.ki && cur.ki.neu ? 1 : 0) : 1 };
+          if (cur) { se.items[i] = nx; out.geaendert++; } else { if (se.items.length >= 150) return { e: 'Höchstens 150 Getränke je Abschnitt.' }; se.items.push(nx); out.neu++; }
+          ops.push(logDoc('getraenke_setzen', doc(nx.n), cur, nx, `Getränk „${nx.n}“ (${se.n}) ${cur ? 'geändert' : 'angelegt'}`));
+        }
+        if (a.ersetzen) { const keep = new Set(L.map(x => nrm(x.n))); se.items = se.items.filter(y => { if (!y || keep.has(nrm(y.n))) return true; out.entfernt.push(y.n); ops.push(logDoc('getraenke_setzen', doc(y.n), y, null, `Getränk „${y.n}“ (${se.n}) entfernt (neue Karte)`)); return false; }); }
+        if (!ops.length && a.stand == null && a.abschnitt_preis == null && a.abschnitt_hinweis == null) return { skip: true };
+        ops.forEach(([k, d]) => T.set(k, d));
+      });
+      if (r.e) fail('Nicht gespeichert – ' + r.e); if (r.skip) return 'Keine Änderung nötig – der Abschnitt ist schon so.';
+      return `Getränkekarte „${gn} › ${sn}“ gespeichert: ${out.neu} neu, ${out.geaendert} geändert, ${out.gleich} unverändert` + (out.entfernt.length ? `, ${out.entfernt.length} entfernt (${out.entfernt.slice(0, 15).map(n => '„' + clean(n, 40) + '“').join(', ')}${out.entfernt.length > 15 ? ' …' : ''})` : '') + '.\nDie Karte gehört zum Schiff und gilt für alle Reisen damit. In der App erscheint sie nach „Neu laden“.';
+    },
+    async getraenke_loeschen(a) {
+      const gn = clean(a.gruppe, 60), sn = a.abschnitt != null ? clean(a.abschnitt, 60) : null, nm = a.name != null ? clean(a.name, 80) : null;
+      if (!gn) fail('Gruppe angeben.'); if (nm && !sn) fail('Für ein einzelnes Getränk auch den Abschnitt angeben.');
+      const gone = [], ops = [];
+      const r = await mutate((g, T) => {
+        const gi = g.groups.findIndex(x => same(x.n, gn)); if (gi < 0) return { e: `Die Gruppe „${gn}“ gibt es nicht. Gruppen: ${g.groups.map(x => '„' + clean(x.n, 40) + '“').join(', ')}.` };
+        const gr = g.groups[gi], secs = Array.isArray(gr.secs) ? gr.secs : [];
+        const drop = (se, filter) => { se.items = (se.items || []).filter(y => { if (filter && !filter(y)) return true; gone.push(y.n); ops.push(logDoc('getraenke_loeschen', gr.n + '|' + se.n + '|' + y.n, y, null, `Getränk „${y.n}“ (${se.n}) gelöscht`)); return false; }); };
+        if (!sn) { secs.forEach(se => drop(se)); g.groups.splice(gi, 1); }
+        else { const si = secs.findIndex(x => same(x.n, sn)); if (si < 0) return { e: `Den Abschnitt „${sn}“ gibt es in „${gr.n}“ nicht. Abschnitte: ${secs.map(x => '„' + clean(x.n, 40) + '“').join(', ')}.` };
+          const se = secs[si];
+          if (nm) { if (!(se.items || []).some(y => same(y.n, nm))) return { e: `„${nm}“ gibt es in „${se.n}“ nicht.` }; drop(se, y => same(y.n, nm)); }
+          else { drop(se); secs.splice(si, 1); } }
+        ops.forEach(([k, d]) => T.set(k, d));
+      });
+      if (r.e) fail(r.e);
+      return `Gelöscht: ${nm ? '„' + nm + '“' : sn ? 'Abschnitt „' + sn + '“' : 'Gruppe „' + gn + '“'} (${gone.length} Getränk${gone.length === 1 ? '' : 'e'}). Rückgängig je Getränk in der App unter Einstellungen → Konto → Änderungen durch KI.`;
+    },
+  };
+}
+
 async function recent(S, trip, uid) {
   const L = (await S.list('trips/' + trip + '/kilog')).filter(x => x.data && x.data.uid === uid).sort((a, b) => (b.data.at - a.data.at) || ((a.data.n || 0) - (b.data.n || 0))).slice(0, 15).map(x => x.data);
   if (!L.length) return 'Claude hat in dieser Reise noch nichts geändert.';
@@ -398,4 +469,4 @@ async function recent(S, trip, uid) {
   return 'Letzte Änderungen durch Claude (neueste zuerst; Rückgängig in der App unter Einstellungen → Konto):\n' + L.map(x => `- ${f(x.at)} ${clean(x.txt, 160)}${x.undone ? ' (rückgängig gemacht)' : ''}`).join('\n');
 }
 
-module.exports = { writer, recent, exWriter };
+module.exports = { writer, recent, exWriter, drinkWriter };

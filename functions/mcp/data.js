@@ -1,5 +1,5 @@
 /* Einziger Lesebaustein für Reisedaten (das Admin SDK umgeht die Firestore-Regeln – deshalb feste Positivliste):
- *   trips (alle Reisen, Kopfdaten für die Auswahl) · trips/<id> · ships/<id> (nur Deckplan) · trips/<id>/{planitems, picks, plandays/meta, plandays/d<N> (alt),
+ *   trips (alle Reisen, Kopfdaten für die Auswahl) · trips/<id> · ships/<id> (Deckplan, Getränkekarte) · trips/<id>/{planitems, picks, plandays/meta, plandays/d<N> (alt),
  *   travel, stays, files, lists + tasks (nur gemeinsame), members/<uid> (nur Vorname n, für „Person“ bei Aufgaben)}
  * NIE: users/…, config/user_*, plandays/quiz_*, backups, photos, lists, tasks.
  * Bereinigt wird beim Lesen (keine Sitzplätze, Buchungsnummern, Kabine, Namen). Aufbereitung wie in der App (index.html/app.js). */
@@ -19,7 +19,7 @@ function reader(S) {
     // wie die App: unbekannte Tipp-Typen → Sehenswertes, feste Kennung je Tipp
     ports.forEach(p => (p.pois || []).forEach((q, i) => { if (!TYPES.includes(q.t)) q.t = 'sight'; if (!q.id) q.id = 't' + p.day + '_' + i; }));
     let ship = null;
-    if (meta.ship && TRIP_RE.test(meta.ship)) { const s = await S.get('ships/' + meta.ship); if (s) { try { const d = JSON.parse(s.json || '{}'); ship = { dk: Array.isArray(d.dk) ? d.dk : [] }; } catch (e) { ship = { dk: [] }; } } }
+    if (meta.ship && TRIP_RE.test(meta.ship)) { const s = await S.get('ships/' + meta.ship); if (s) { try { const d = JSON.parse(s.json || '{}'); ship = { dk: Array.isArray(d.dk) ? d.dk : [], drinks: null }; try { const g = JSON.parse(s.drinks || 'null'); if (g && Array.isArray(g.groups)) ship.drinks = g; } catch (e) {} } catch (e) { ship = { dk: [] }; } } }
     const base = 'trips/' + trip + '/';
     const [items, pk, m, tv, st, fl, ls, tk, mb] = await Promise.all([S.list(base + 'planitems'), S.list(base + 'picks'), S.get(base + 'plandays/meta'), S.list(base + 'travel'), S.list(base + 'stays'), S.list(base + 'files'), S.list(base + 'lists'), S.list(base + 'tasks'), S.list(base + 'members')]);
     // Tagesplan: je Tag nach o, dann Kennung sortieren (wie planMigrate in app.js)

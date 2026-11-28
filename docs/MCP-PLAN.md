@@ -426,6 +426,9 @@ nahe der Station, und speichert den Treffer mit dem Vermerk „Ort automatisch g
   ausdrückliche Bitte; je Ausflug Protokoll/Rückgängig. App: Ausflüge anlegen/bearbeiten/löschen (`exEditDlg`, `exDelete`, `exStore`).
 - **Aufgaben vollständig** (R120): `aufgabe_aendern` (Text, Notiz ≤ 1000, Termin, Person, Liste, Unteraufgaben), `aufgabe_loeschen`
   (jede gemeinsame, auf Bitte), `aufgaben` zeigt Person, Unteraufgaben und ganze Notiz; Vornamen der Mitreisenden aus `members` (nur `n`).
+- **Getränkekarte** (R121): `getraenke`, `getraenke_setzen` (Abschnitt anlegen/aktualisieren, `ersetzen`), `getraenke_loeschen`; schreibt
+  `ships/<id>.drinks` (+ `drinksUpdated`) in einer Transaktion, Protokoll in der Reise (col `drink`, doc `Gruppe|Abschnitt|Name`).
+  App: 🤖, `kiDrinkUndo`/`drinkSave`, Listener auf das Schiff → „Neu laden“.
 - **Gemerkt, nicht gebaut:** Teil-Import nur für Ausflüge (`reiseplaner-ausfluege-1`, gleiche Zusammenführ-Logik).
 
 ### 9.11 „Über den Ort“ und „Tipps vor Ort“ über den Konnektor (28.11.2026, Nutzerwunsch: „Reise über Claude ändern“)

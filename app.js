@@ -903,7 +903,9 @@ async function fbInit(){
     try{await FBX.db.enablePersistence({synchronizeTabs:true})}catch(e){}
     // Stammdaten von anderer Stelle geändert (z. B. Claude trägt Ausflüge ein, Mitreisende bearbeitet) → Hinweis „Neu laden“
     {let prevU=(window.__T.trip||{}).updated??null;FBX.real.collection('trips').doc(TRIP_ID).onSnapshot(s=>{if(!s.exists||s.metadata.hasPendingWrites)return;const u=s.data().updated??null;
-      if(u===prevU)return;prevU=u;if(Date.now()-(window.__ownSave||0)<20000)return;dispatchEvent(new CustomEvent('rp-trip-updated'))},()=>{})}
+      if(u===prevU)return;prevU=u;if(Date.now()-(window.__ownSave||0)<20000)return;dispatchEvent(new CustomEvent('rp-trip-updated'))},()=>{})
+     if(TRIP.ship){let prevD;FBX.real.collection('ships').doc(TRIP.ship).onSnapshot(s=>{if(!s.exists||s.metadata.hasPendingWrites)return;const u=s.data().drinksUpdated??null;if(prevD===undefined){prevD=u;return}
+       if(u===prevD)return;prevD=u;if(Date.now()-(window.__ownSave||0)<20000)return;dispatchEvent(new CustomEvent('rp-trip-updated'))},()=>{})}}
     FBX.db.collection('lists').limit(1).get().catch(e=>{if(e&&e.code==='permission-denied')gateShow('deny')});
     gateHide();
     return u;
@@ -964,7 +966,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='28.11. · R120';
+const APP_VER='28.11. · R121';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -997,7 +999,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest&&e.target.c
    Rückgängig setzt den Stand vor der Änderung über die normalen Speicherwege der App (Plan, Aufgaben, Ausflüge, Abendessen). */
 async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(40).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
 const kiWho=u=>{const m=MEMBERS.find(x=>x.id===u);return m?m.n:''};
-const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
+const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
 function kiProj(L,x){if(!x)return null;if(L.col==='dinner'){const d=+L.doc;return {s:(x.skip||[]).includes(d),o:(x.ov||{})[d]||null}}const o={};(KIK[L.col]||[]).forEach(k=>o[k]=x[k]??null);return o}
 function kiCur(L){
   if(L.col==='planitems'){for(const [d,a] of Object.entries(plan)){const it=(a||[]).find(x=>x.id===L.doc);if(it)return {...it,d:+d}}return null}
@@ -1005,6 +1007,7 @@ function kiCur(L){
   if(L.col==='picks'){const k=(L.after||L.before||{}).k;return k in picks?{k,v:picks[k]}:null}
   if(L.col==='ex'){const [d,c]=String(L.doc).split(/:(.*)/s),p=byDay(+d);return (p&&(p.ex||[]).find(x=>String(x.c)===c))||null}
   if(L.col==='poi'){const [d,c]=String(L.doc).split(/:(.*)/s),p=byDay(+d);return (p&&(p.pois||[]).find(x=>String(x.id)===c))||null}
+  if(L.col==='drink'){const [g,s,n]=String(L.doc).split('|'),G=(DRINKS.groups||[]).find(x=>x.n===g),S2=G&&(G.secs||[]).find(x=>x.n===s);return (S2&&(S2.items||[]).find(x=>x.n===n))||null}
   if(L.col==='portinfo'){const p=byDay(+L.doc);if(!p)return null;const o={};KI_PI.forEach(k=>{if(p[k]!=null&&!(Array.isArray(p[k])&&!p[k].length)&&p[k]!=='')o[k]=p[k]});return o}
   if(L.col==='dinner')return DIN;return null}
 function kiUndo(L){
@@ -1018,6 +1021,7 @@ function kiUndo(L){
   else if(L.col==='tasks'){if(B)tsPutTask({...B,id:L.doc});else tsDelTask(L.doc);renderPanel()}
   else if(L.col==='picks'){const k=(B||L.after).k;if(B)picks[k]=B.v;else delete picks[k];persistPicks();renderPanel();renderDays();updatePills()}
   else if(L.col==='ex'||L.col==='poi'||L.col==='portinfo'){kiExUndo(L);return true}
+  else if(L.col==='drink'){kiDrinkUndo(L);return true}
   else if(L.col==='dinner'){const d=+L.doc;DIN.skip=(DIN.skip||[]).filter(x=>x!==d);if(B&&(B.skip||[]).includes(d))DIN.skip.push(d);DIN.ov={...(DIN.ov||{})};if(B&&B.ov&&B.ov[d])DIN.ov[d]=B.ov[d];else delete DIN.ov[d];dinSave(true);dinRefresh()}
   else return false;
   if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail);
@@ -1034,6 +1038,16 @@ async function kiExUndo(L){const [d,c]=String(L.doc).split(/:(.*)/s),B=L.before,
 /* Notizfelder (Eintrag, Aufgabe): beim Öffnen so hoch wie der Text, beim Tippen wachsend; von Hand größer/kleiner ziehbar (resize) */
 function noteFit(ta){if(!ta)return;const fit=()=>{ta.style.height='auto';ta.style.height=Math.max(44,ta.scrollHeight+2)+'px'};
   ta.addEventListener('input',()=>{if(ta.scrollHeight>ta.clientHeight+1)fit()});setTimeout(fit,0);requestAnimationFrame(fit)}
+/* Getränkekarte (am Schiff, ships/<id>.drinks): Stand vor Claude wiederherstellen; Gruppe/Abschnitt werden bei Bedarf wieder angelegt */
+async function drinkSave(mut){window.__ownSave=Date.now();mut(DRINKS);if(window.__TEST_TRIP||!FBX.real||!TRIP.ship)return;
+  const ref=FBX.real.collection('ships').doc(TRIP.ship);
+  await FBX.real.runTransaction(async tx=>{const d=await tx.get(ref);let g=null;try{g=JSON.parse((d.exists&&d.data().drinks)||'null')}catch(e){}if(!g||!Array.isArray(g.groups))g={groups:[]};mut(g);tx.set(ref,{drinks:JSON.stringify(g),drinksUpdated:Date.now()},{merge:true})});
+  if(window.__dropCopy)window.__dropCopy(TRIP_ID)}
+async function kiDrinkUndo(L){const [gn,sn,n]=String(L.doc).split('|'),B=L.before;
+  const put=g=>{g.groups=g.groups||[];let G=g.groups.find(x=>x.n===gn);if(!G){if(!B)return;G={n:gn,secs:[]};g.groups.push(G)}G.secs=G.secs||[];let S2=G.secs.find(x=>x.n===sn);if(!S2){if(!B)return;S2={n:sn,pr:'',nt:'',items:[]};G.secs.push(S2)}
+    S2.items=S2.items||[];const i=S2.items.findIndex(x=>x.n===n),b=B&&JSON.parse(JSON.stringify(B));if(b){if(i>=0)S2.items[i]=b;else S2.items.push(b)}else if(i>=0)S2.items.splice(i,1)};
+  L.undone=true;try{await drinkSave(put)}catch(e){undoToast('Speichern fehlgeschlagen: '+(e.message||e),null,4000);return}
+  if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail)}
 function kiLogDlg(){openSheet('<div class="hd"><h3 style="margin:0">Änderungen durch KI</h3></div><div id="kil"><p class="src">wird geladen …</p></div><p class="src" style="margin:10px 0 0">Was Claude über den Konnektor eingetragen oder geändert hat. Einträge im Plan sind mit 🤖 markiert.</p>',async d=>{
   const el=d.querySelector('#kil');let L=[];
   try{L=(await kiLogLoad()).slice().sort((a,b)=>(b.at-a.at)||((a.n||0)-(b.n||0))).slice(0,40)}catch(e){el.innerHTML='<p class="src">Gerade nicht abrufbar.</p>';return}
@@ -3087,7 +3101,7 @@ function favPersons(){const p=[];if(FAV.l||FAV.k.size)p.push({l:FAV.l||'?',k:FAV
 function drinksDlg(){
   const X='<div class="hd"><h3 style="margin:0">Getränkekarte</h3><button class="x" data-close aria-label="Schließen">✕</button></div>';
   if(!DRINKS||!DRINKS.groups||!DRINKS.groups.length){openSheet(X+'<p>Die aktuelle Getränkekarte ist noch nicht hinterlegt.</p>',()=>asPage());return}
-  const row=(s,i)=>{const k=s.n+'|'+i.n,o=i.h&&drkO.has(k);return '<div class="drow'+(i.h?' dh':'')+(o?' open':'')+'"'+(i.h?' data-dk="'+esc(k)+'"':'')+'><div class="ddl"><span class="dslot">'+pk(i)+'</span><div class="dtx"><b>'+esc(i.n)+(i.h?' <span class="dib">ⓘ</span>':'')+'</b>'+(i.d?'<small>'+esc(i.d)+'</small>':'')+(o?'<span class="dkdesc">'+esc(i.h)+'</span>':'')+'</div></div><span class="pr">'+favHTML(s.n+'|'+i.n)+'<span class="pp">'+esc(i.p||'')+'</span></span></div>'};
+  const row=(s,i)=>{const k=s.n+'|'+i.n,o=i.h&&drkO.has(k);return '<div class="drow'+(i.h?' dh':'')+(o?' open':'')+'"'+(i.h?' data-dk="'+esc(k)+'"':'')+'><div class="ddl"><span class="dslot">'+pk(i)+'</span><div class="dtx"><b>'+(i.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':'')+esc(i.n)+(i.h?' <span class="dib">ⓘ</span>':'')+'</b>'+(i.d?'<small>'+esc(i.d)+'</small>':'')+(o?'<span class="dkdesc">'+esc(i.h)+'</span>':'')+'</div></div><span class="pr">'+favHTML(s.n+'|'+i.n)+'<span class="pp">'+esc(i.p||'')+'</span></span></div>'};
   const secs=(gs,pred,q)=>gs.map(g=>g.secs.map(s=>{const it=s.items.filter(i=>pred(s.n+'|'+i.n,i,s,g));if(!it.length)return '';
     return '<h3 class="drh">'+esc(s.n)+(s.pr&&!q?' <span>'+esc(s.pr)+'</span>':'')+'</h3>'+(s.nt?'<p class="src" style="margin:0 0 4px">'+esc(s.nt)+'</p>':'')+'<div class="drk">'+it.map(i=>row(s,i)).join('')+'</div>'}).join('')).join('');
   const body=()=>{const q=drkQ.trim().toLowerCase();
