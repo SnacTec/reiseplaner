@@ -419,6 +419,34 @@ test('getränke von Claude: 🤖 in der Karte, Rückgängig (entferntes zurück,
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
+  const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy * i / 6 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400); };
+  const st = () => p.evaluate(() => { const d = document.getElementById('dlg'); return { h: $('#ov').hidden ? 0 : Math.round(d.getBoundingClientRect().height), top: Math.round(d.getBoundingClientRect().top), sc: d.scrollTop }; });
+  // kleines Fenster (Inhalt passt): Wisch nach oben im Inhalt → fast oben, ohne zu scrollen
+  await p.evaluate(() => exPhotoDlg(2, byDay(2).ex[0].c)); await p.waitForTimeout(300);
+  let a = await st(); await swipe(200, a.top + Math.round(a.h * .6), -80); let b = await st();
+  ok(Math.abs(b.h - Math.round(H0 * .92)) <= 3 && b.sc === 0, 'kleines Fenster: ' + JSON.stringify({ a, b }));
+  // Wisch nach unten im Inhalt (ganz oben) → zurück auf Standard, nochmal → schließen
+  await swipe(200, b.top + 200, 80); const c1 = await st(); ok(Math.abs(c1.h - a.h) <= 3, 'zurück: ' + JSON.stringify(c1));
+  await swipe(200, c1.top + 120, 200); ok((await st()).h === 0, 'nach unten schließt nicht');
+  // großes Fenster: auf Mitte ziehen; Wisch nach oben vergrößert statt zu scrollen; ganz groß → Inhalt scrollt
+  await p.evaluate(() => exEditDlg(2, byDay(2).ex[0].c)); await p.waitForTimeout(300);
+  a = await st(); const g = await p.$('#dlg .grab'), gb = await g.boundingBox();
+  await p.mouse.move(gb.x + 100, gb.y + 10); await p.mouse.down(); await p.mouse.move(gb.x + 100, gb.y + 10 + (a.h - H0 * .5), { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(400);
+  b = await st(); ok(Math.abs(b.h - Math.round(H0 * .5)) <= 3, 'Mitte: ' + b.h);
+  await swipe(200, b.top + Math.round(b.h * .6), -60); const c2 = await st(); ok(c2.h > b.h + 100 && c2.sc === 0, 'Mitte → größer ohne Scrollen: ' + JSON.stringify(c2));
+  // langer Inhalt in voller Größe: jetzt scrollt der Inhalt, das Fenster bleibt
+  await p.evaluate(() => { closeDlg(); byDay(2).ex[0].prog = 'Langes Programm (erfunden). '.repeat(35); }); await p.waitForTimeout(150);
+  await p.evaluate(() => exEditDlg(2, byDay(2).ex[0].c)); await p.waitForTimeout(400);
+  const big = await st(); ok(Math.abs(big.h - Math.round(H0 * .92)) <= 3, 'langer Inhalt öffnet groß: ' + big.h);
+  await swipe(200, big.top + Math.round(big.h * .7), -150); const c4 = await st();
+  ok(Math.abs(c4.h - big.h) <= 3 && c4.sc > 0, 'oben: Inhalt sollte scrollen: ' + JSON.stringify({ big, c4 }));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 /* ---------- Tagesplan ---------- */
 test('tagesplan: Eintrag hinzufügen und Reihenfolge Ab Schiff → … → Zurück an Bord', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');

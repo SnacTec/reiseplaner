@@ -966,7 +966,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='28.11. · R121';
+const APP_VER='28.11. · R122';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1790,13 +1790,13 @@ function exEditDlg(day,code){const p=byDay(day);if(!p)return;const e=code!=null?
   openSheet(`<div class="hd"><h3 style="margin:0">${isNew?'Neuer Ausflug':'Ausflug bearbeiten'}<small class="hds">Tag ${p.day} · ${esc(p.name)}</small></h3></div>
   <form class="sform" id="exf"><div class="dinf"><label style="flex:1">Code<input name="c" maxlength="12" required value="${esc(x.c||'')}" placeholder="z. B. B12"></label><label style="flex:3">Name<input name="n" maxlength="80" required value="${esc(x.n||'')}"></label></div>
   <div class="dinf"><label>Preis p. P. (€)<input name="p" inputmode="decimal" value="${x.p!=null?String(x.p).replace('.',','):''}" placeholder="z. B. 49"></label><label>Dauer (Std.)<input name="h" inputmode="decimal" value="${esc(hrs)}" placeholder="z. B. 4,5"></label><label>Schwierigkeit<input name="lv" maxlength="30" value="${esc(x.lv||'')}" placeholder="leicht"></label></div>
-  <label>Programm<textarea name="prog" rows="5" maxlength="1000">${esc(x.prog||'')}</textarea></label>
-  <label>Hinweis<textarea name="note" rows="3" maxlength="800">${esc(x.note||'')}</textarea></label>
+  <label>Programm<textarea name="prog" rows="3" maxlength="1000" class="autoh">${esc(x.prog||'')}</textarea></label>
+  <label>Hinweis<textarea name="note" rows="2" maxlength="800" class="autoh">${esc(x.note||'')}</textarea></label>
   <div style="display:flex;gap:22px;flex-wrap:wrap"><label class="ckl"><input type="checkbox" name="rec" ${x.rec?'checked':''}> empfohlen</label><label class="ckl"><input type="checkbox" name="sold" ${x.sold?'checked':''}> ausverkauft</label></div>
   <p class="src" id="exfm" style="margin:0"></p>
   <div class="btns"><button class="chip btn" type="submit">Speichern</button><button class="chip" type="button" data-close>Abbrechen</button>${isNew?'':'<button class="chip del" type="button" id="exfdel">Löschen</button>'}</div></form>`,d=>{
     {const dl=d.querySelector('#exfdel');if(dl)dl.onclick=()=>{closeDlg();setTimeout(()=>exDelete(day,code),90)}}
-    const f=d.querySelector('#exf'),m=d.querySelector('#exfm'),num=v=>{v=String(v).trim().replace(',','.');return v===''?null:+v};
+    const f=d.querySelector('#exf'),m=d.querySelector('#exfm');noteFit(f.prog);noteFit(f.note);const num=v=>{v=String(v).trim().replace(',','.');return v===''?null:+v};
     f.onsubmit=ev=>{ev.preventDefault();const c=f.c.value.trim(),n=f.n.value.trim(),pr=num(f.p.value),h=num(f.h.value);
       if(!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,11}$/.test(c)){m.textContent='Code: nur Buchstaben, Ziffern und . _ - / (max. 12).';return}
       if((p.ex||[]).some(y=>String(y.c)===c&&y!==e)){m.textContent='Diesen Code gibt es an dem Tag schon.';return}
@@ -2425,14 +2425,13 @@ let lastFocus=null;
   const natural=d=>{const h=d.style.height;d.style.height='';const n=d.getBoundingClientRect().height;d.style.height=h;return n};
   const snapsOf=(nat)=>{const half=Math.round(VH()*.5),top=Math.round(VH()*.92),a=[Math.round(nat)];if(nat>half+40)a.push(half);if(nat<top-40)a.push(top);return a.sort((x,y)=>x-y)};
   window.sheetSnaps=()=>{const d=dl();return d?snapsOf(natural(d)):[]};
-  document.addEventListener('pointerdown',e=>{const d=dl();if(!d||$('#ov').hidden||!matchMedia('(max-width:600px)').matches)return;const top=d.getBoundingClientRect().top,inTop=e.clientY-top<48&&d.contains(e.target);const bar=e.target.closest('.grab,.dlg .hd'),h=inTop||bar;if(!h||e.target.closest('button,input,select,a,textarea')||(d.scrollTop>0&&!bar))return;   // Griff/Kopf bleiben oben stehen: dort auch nach dem Scrollen ziehbar
-    e.preventDefault();try{getSelection().removeAllRanges()}catch(x){}   // kein Text markieren/mitziehen (bricht sonst das Ziehen ab)
-    const full=d.classList.contains('full'),nat=full?0:natural(d);st={y:e.clientY,id:e.pointerId,dy:0,full,h0:d.getBoundingClientRect().height,nat,S:full?[]:snapsOf(nat),hh:null,ex:0}});
-  document.addEventListener('pointermove',e=>{if(!st||e.pointerId!==st.id)return;const d=dl();st.dy=e.clientY-st.y;
+  const mobile=()=>matchMedia('(max-width:600px)').matches;
+  const begin=(d,y,id)=>{const full=d.classList.contains('full'),nat=full?0:natural(d);st={y,id,dy:0,full,h0:d.getBoundingClientRect().height,nat,S:full?[]:snapsOf(nat),hh:null,ex:0}};
+  const move=y=>{const d=dl();st.dy=y-st.y;
     if(st.full){const dy=Math.max(0,st.dy);if(dy>4){d.style.transition='none';d.style.transform=`translateY(${dy}px)`}return}
     if(Math.abs(st.dy)<4)return;const mn=st.S[0],mx=st.S[st.S.length-1],want=st.h0-st.dy;st.hh=Math.max(mn,Math.min(mx,want));st.ex=Math.max(0,mn-want);
-    d.style.transition='none';d.style.height=st.hh+'px';d.style.transform=st.ex?`translateY(${st.ex}px)`:''});
-  const end=e=>{if(!st||e.pointerId!==st.id)return;const d=dl(),s=st;st=null;d.style.transition='transform .2s ease, height .2s ease';
+    d.style.transition='none';d.style.height=st.hh+'px';d.style.transform=st.ex?`translateY(${st.ex}px)`:''};
+  const finish=()=>{const d=dl(),s=st;st=null;d.style.transition='transform .2s ease, height .2s ease';
     const close=()=>{d.style.transform='translateY(110%)';setTimeout(()=>{d.style.transform='';d.style.transition='';d.style.height='';closeDlg()},180)};
     if(s.full){if(s.dy>90)close();else{d.style.transform='';if(s.dy>20)swJust=Date.now()}return}
     if(s.ex>60)return close();
@@ -2442,8 +2441,28 @@ let lastFocus=null;
     if(up>30)t=s.S.find(x=>x>s.h0+5)??s.S[s.S.length-1];else if(up<-30)t=[...s.S].reverse().find(x=>x<s.h0-5)??s.S[0];
     else t=s.S.reduce((b,x)=>Math.abs(x-s.hh)<Math.abs(b-s.hh)?x:b,s.S[0]);d.style.transform='';d.style.height=t===Math.round(s.nat)?s.nat+'px':t+'px';
     if(t===Math.round(s.nat))setTimeout(()=>{if(d.style.height===s.nat+'px')d.style.height=''},220);swJust=Date.now()};
+  // Griff/Kopf (Maus und Finger)
+  document.addEventListener('pointerdown',e=>{const d=dl();if(!d||$('#ov').hidden||!mobile())return;const top=d.getBoundingClientRect().top,inTop=e.clientY-top<48&&d.contains(e.target);const bar=e.target.closest('.grab,.dlg .hd'),h=inTop||bar;if(!h||e.target.closest('button,input,select,a,textarea')||(d.scrollTop>0&&!bar))return;
+    e.preventDefault();try{getSelection().removeAllRanges()}catch(x){}   // kein Text markieren/mitziehen (bricht sonst das Ziehen ab)
+    begin(d,e.clientY,e.pointerId)});
+  document.addEventListener('pointermove',e=>{if(st&&e.pointerId===st.id)move(e.clientY)});
+  const end=e=>{if(st&&e.pointerId===st.id)finish()};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
-  document.addEventListener('touchmove',e=>{if(st&&Math.abs(st.dy)>2)e.preventDefault()},{passive:false})})();
+  /* Wischen im Inhalt (Finger): Ist das Fenster noch nicht ganz groß, vergrößert ein Wisch nach oben zuerst das Fenster – erst danach
+     scrollt der Inhalt. Nach unten (Inhalt ganz oben): Fenster verkleinern bzw. schließen. Waagerechte Wische und Eingabefelder bleiben normal. */
+  let tc=null;
+  document.addEventListener('touchstart',e=>{tc=null;const d=dl();if(st||!d||$('#ov').hidden||!mobile()||d.classList.contains('full')||e.touches.length!==1||!d.contains(e.target))return;
+    if(e.target.closest('.grab,.dlg .hd,[contenteditable],.noswipe'))return;{const ta=e.target.closest('textarea');if(ta&&ta.scrollHeight>ta.clientHeight+1)return}   // Textfeld mit eigenem Scrollbereich: normal
+    const t=e.touches[0];tc={x:t.clientX,y:t.clientY,dec:null}},{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(tc){const t=e.touches[0],dx=t.clientX-tc.x,dy=t.clientY-tc.y,d=dl();
+      if(tc.dec==null){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;if(Math.abs(dx)>Math.abs(dy)){tc.dec='no';return}
+        const S=snapsOf(natural(d)),h=d.getBoundingClientRect().height;
+        if((dy<0&&h<S[S.length-1]-2)||(dy>0&&d.scrollTop<=0)){tc.dec='yes';begin(d,tc.y,'touch')}else tc.dec='no'}
+      if(tc.dec==='yes'){e.preventDefault();move(t.clientY)}return}
+    if(st&&Math.abs(st.dy)>2)e.preventDefault()},{passive:false});
+  const tend=()=>{if(tc&&tc.dec==='yes'&&st&&st.id==='touch')finish();tc=null};
+  document.addEventListener('touchend',tend);document.addEventListener('touchcancel',tend)})();
 let popIgnore=0,dlgReturn=null;
 /* Unterseiten in Vollbild-Fenstern (z. B. Quiz-Lobby → Spiel): eigener Verlaufseintrag, damit die Zurück-Taste eine Ebene zurück geht */
 const SUBS=[];Object.defineProperty(window,'subDepth',{get:()=>SUBS.length});

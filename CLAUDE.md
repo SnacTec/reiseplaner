@@ -134,6 +134,8 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - **Löschen** rot umrandet, rechts – mit „Rückgängig“-Meldung (`undoToast`).
 - **Halbe Fenster (Handy):** am Griff/Kopf ziehen – drei Größen: Standard (Inhaltshöhe), Mitte, fast oben; ab ~30 px Zug die nächste Größe in
   Zugrichtung, darunter schließen (`sheetSnaps`). Griff und Kopf bleiben beim Scrollen oben stehen (sticky). Notizfelder: `noteFit` (ganzer Text sichtbar, ziehbar).
+  Wischen im Inhalt (Finger): solange das Fenster nicht ganz groß ist, vergrößert ein Wisch nach oben zuerst das Fenster, erst dann scrollt
+  der Inhalt; nach unten (Inhalt ganz oben) verkleinert/schließt. Ausgenommen: Textfelder mit eigenem Scrollbereich, `.noswipe`, waagerechte Wische.
 - Seiten haben „‹“ oben links, kein ✕; Formulare haben „Speichern/Abbrechen“; kleine Info-Fenster schließen per Wischen/Antippen daneben.
 - Info-Texte auf/zu per Antippen, immer nur eins offen. Kategorie-Leisten in einer Zeile (wischbar bzw. Kacheln), kein Umbruch.
 - Vor größeren Umbauten: Screenshot-Vorschau zeigen und fragen; Header-Gestaltung nicht ändern (Nutzerwunsch).
