@@ -806,7 +806,7 @@ function addPointDlg(day,pre,ed){pre=pre||{};
           for(const q of tries){try{const R=await placeSearch(q,null,true);if(!d.isConnected)return;if(R.length){const x=R[0];loc={...loc,lat:x.lat,lon:x.lon,addr:parts.slice(1).join(', ')};if(!f.n.value.trim())f.n.value=parts[0];plDraw();return}}catch(e){break}}}
         if(r==null&&loc)loc.later=1;nameFind()})}
     else if(pre.autoFind&&loc&&loc.name)nameFind();
-    const ah=f.note;const grow=()=>{ah.style.height='auto';ah.style.height=Math.min(240,ah.scrollHeight+2)+'px'};ah.addEventListener('input',grow);setTimeout(grow,0);
+    noteFit(f.note);
     const after=dd=>{savePlan();closeDlg();const p=byDay(dd);if(sel===dd&&pm(p))drawPort(p,true);else if(E&&sel===ed.day&&pm(byDay(ed.day)))drawPort(byDay(ed.day),true);renderPanel();renderDays();updatePills()};
     f.onsubmit=ev=>{ev.preventDefault();const dd=+f.day.value,p=byDay(dd),n=f.n.value.trim();if(!n)return;
       const dkk=ship?{dk:ship.dk,dv:ship.dv}:E?(E.dk?{dk:E.dk,dv:E.dv}:{}):(pre.dk?{dk:pre.dk,dv:pre.dv}:{});
@@ -964,7 +964,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='28.11. · R119';
+const APP_VER='28.11. · R120';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -997,7 +997,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest&&e.target.c
    Rückgängig setzt den Stand vor der Änderung über die normalen Speicherwege der App (Plan, Aufgaben, Ausflüge, Abendessen). */
 async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(40).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
 const kiWho=u=>{const m=MEMBERS.find(x=>x.id===u);return m?m.n:''};
-const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
+const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
 function kiProj(L,x){if(!x)return null;if(L.col==='dinner'){const d=+L.doc;return {s:(x.skip||[]).includes(d),o:(x.ov||{})[d]||null}}const o={};(KIK[L.col]||[]).forEach(k=>o[k]=x[k]??null);return o}
 function kiCur(L){
   if(L.col==='planitems'){for(const [d,a] of Object.entries(plan)){const it=(a||[]).find(x=>x.id===L.doc);if(it)return {...it,d:+d}}return null}
@@ -1031,6 +1031,9 @@ async function kiExUndo(L){const [d,c]=String(L.doc).split(/:(.*)/s),B=L.before,
   L.undone=true;renderPanel();renderDays();updatePills();if(col==='poi')mapSoon();
   try{await tripSave(j=>{const q=(j.ports||[]).find(x=>x.day===+d);if(q&&q!==p)put(q)});if(window.__dropCopy)window.__dropCopy(TRIP_ID)}catch(e){undoToast('Speichern fehlgeschlagen: '+(e.message||e),null,4000);return}
   if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail)}
+/* Notizfelder (Eintrag, Aufgabe): beim Öffnen so hoch wie der Text, beim Tippen wachsend; von Hand größer/kleiner ziehbar (resize) */
+function noteFit(ta){if(!ta)return;const fit=()=>{ta.style.height='auto';ta.style.height=Math.max(44,ta.scrollHeight+2)+'px'};
+  ta.addEventListener('input',()=>{if(ta.scrollHeight>ta.clientHeight+1)fit()});setTimeout(fit,0);requestAnimationFrame(fit)}
 function kiLogDlg(){openSheet('<div class="hd"><h3 style="margin:0">Änderungen durch KI</h3></div><div id="kil"><p class="src">wird geladen …</p></div><p class="src" style="margin:10px 0 0">Was Claude über den Konnektor eingetragen oder geändert hat. Einträge im Plan sind mit 🤖 markiert.</p>',async d=>{
   const el=d.querySelector('#kil');let L=[];
   try{L=(await kiLogLoad()).slice().sort((a,b)=>(b.at-a.at)||((a.n||0)-(b.n||0))).slice(0,40)}catch(e){el.innerHTML='<p class="src">Gerade nicht abrufbar.</p>';return}
@@ -1242,12 +1245,12 @@ function taskDlg(id,focusSub){
   <form class="sform" id="tf2"><label>Text<input name="text" required maxlength="140" value="${esc(t.text)}"></label>
   <div class="two"><label>Person<select name="who"><option value="">–</option>${PEOPLE.map(p=>`<option ${p===t.who?'selected':''}>${p}</option>`).join('')}</select></label>
   <label>Termin (optional)<input name="due" type="date" value="${esc(t.due||'')}"></label></div>
-  <label>Notiz<textarea name="note" maxlength="1000" placeholder="Optional">${esc(t.note||'')}</textarea></label>
+  <label>Notiz<textarea name="note" maxlength="1000" rows="2" class="autoh" placeholder="Optional">${esc(t.note||'')}</textarea></label>
   <div><div style="font-size:12px;color:var(--muted);margin-bottom:4px">Unteraufgaben</div><div id="subs"></div>
   <div class="srow"><input type="text" id="subn" maxlength="100" placeholder="Neue Unteraufgabe" aria-label="Neue Unteraufgabe"><button type="button" id="suba" aria-label="Unteraufgabe hinzufügen">+</button></div></div>
   <label>Liste<select name="list">${TS.lists.map(l=>`<option value="${l.id}" ${l.id===t.list?'selected':''}>${esc(l.name)}</option>`).join('')}</select></label>
   <div class="btns">${isNew?'<button class="chip btn" type="submit">Hinzufügen</button><button class="chip" type="submit" data-fin="1">Fertig</button>':'<button class="chip btn" type="submit">Speichern</button>'}<button class="chip" type="button" data-close>${isNew?'Schließen':'Abbrechen'}</button>${isNew?'':'<button class="chip del" type="button" id="tdel">Löschen</button>'}</div>${isNew?'<p class="src" id="added"></p><p class="src">Tipp: Enter fügt die Aufgabe hinzu, das Fenster bleibt offen. Mehrere Zeilen einfügen legt jede Zeile als eigene Aufgabe an.</p>':''}</form>`,d=>{
-    const f=d.querySelector('#tf2'),box=d.querySelector('#subs'),inp=d.querySelector('#subn');
+    const f=d.querySelector('#tf2'),box=d.querySelector('#subs'),inp=d.querySelector('#subn');noteFit(f.note);
     const draw=()=>{box.innerHTML=subs.map((x,i)=>`<div class="srow"><input type="checkbox" data-sc="${i}" ${x.done?'checked':''} aria-label="Erledigt"><input type="text" data-st2="${i}" value="${esc(x.text)}" maxlength="100"><button type="button" data-sr="${i}" aria-label="Entfernen">✕</button></div>`).join('');
       box.querySelectorAll('[data-sc]').forEach(c=>c.onchange=()=>{subs[+c.dataset.sc].done=c.checked});
       box.querySelectorAll('[data-st2]').forEach(c=>c.oninput=()=>{subs[+c.dataset.st2].text=c.value});
@@ -2408,7 +2411,7 @@ let lastFocus=null;
   const natural=d=>{const h=d.style.height;d.style.height='';const n=d.getBoundingClientRect().height;d.style.height=h;return n};
   const snapsOf=(nat)=>{const half=Math.round(VH()*.5),top=Math.round(VH()*.92),a=[Math.round(nat)];if(nat>half+40)a.push(half);if(nat<top-40)a.push(top);return a.sort((x,y)=>x-y)};
   window.sheetSnaps=()=>{const d=dl();return d?snapsOf(natural(d)):[]};
-  document.addEventListener('pointerdown',e=>{const d=dl();if(!d||$('#ov').hidden||!matchMedia('(max-width:600px)').matches)return;const top=d.getBoundingClientRect().top,inTop=e.clientY-top<48&&d.contains(e.target);const h=inTop||e.target.closest('.grab,.dlg .hd');if(!h||e.target.closest('button,input,select,a')||d.scrollTop>0)return;
+  document.addEventListener('pointerdown',e=>{const d=dl();if(!d||$('#ov').hidden||!matchMedia('(max-width:600px)').matches)return;const top=d.getBoundingClientRect().top,inTop=e.clientY-top<48&&d.contains(e.target);const bar=e.target.closest('.grab,.dlg .hd'),h=inTop||bar;if(!h||e.target.closest('button,input,select,a,textarea')||(d.scrollTop>0&&!bar))return;   // Griff/Kopf bleiben oben stehen: dort auch nach dem Scrollen ziehbar
     e.preventDefault();try{getSelection().removeAllRanges()}catch(x){}   // kein Text markieren/mitziehen (bricht sonst das Ziehen ab)
     const full=d.classList.contains('full'),nat=full?0:natural(d);st={y:e.clientY,id:e.pointerId,dy:0,full,h0:d.getBoundingClientRect().height,nat,S:full?[]:snapsOf(nat),hh:null,ex:0}});
   document.addEventListener('pointermove',e=>{if(!st||e.pointerId!==st.id)return;const d=dl();st.dy=e.clientY-st.y;
@@ -2418,9 +2421,12 @@ let lastFocus=null;
   const end=e=>{if(!st||e.pointerId!==st.id)return;const d=dl(),s=st;st=null;d.style.transition='transform .2s ease, height .2s ease';
     const close=()=>{d.style.transform='translateY(110%)';setTimeout(()=>{d.style.transform='';d.style.transition='';d.style.height='';closeDlg()},180)};
     if(s.full){if(s.dy>90)close();else{d.style.transform='';if(s.dy>20)swJust=Date.now()}return}
-    if(s.ex>90)return close();
+    if(s.ex>60)return close();
     if(s.hh==null){d.style.transform='';return}
-    const t=s.S.reduce((b,x)=>Math.abs(x-s.hh)<Math.abs(b-s.hh)?x:b,s.S[0]);d.style.transform='';d.style.height=t===Math.round(s.nat)?s.nat+'px':t+'px';
+    // Richtung entscheidet: ab ~30 px nach oben/unten die nächste Größe in diese Richtung, sonst die nächstgelegene
+    const up=-s.dy;let t;
+    if(up>30)t=s.S.find(x=>x>s.h0+5)??s.S[s.S.length-1];else if(up<-30)t=[...s.S].reverse().find(x=>x<s.h0-5)??s.S[0];
+    else t=s.S.reduce((b,x)=>Math.abs(x-s.hh)<Math.abs(b-s.hh)?x:b,s.S[0]);d.style.transform='';d.style.height=t===Math.round(s.nat)?s.nat+'px':t+'px';
     if(t===Math.round(s.nat))setTimeout(()=>{if(d.style.height===s.nat+'px')d.style.height=''},220);swJust=Date.now()};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
   document.addEventListener('touchmove',e=>{if(st&&Math.abs(st.dy)>2)e.preventDefault()},{passive:false})})();

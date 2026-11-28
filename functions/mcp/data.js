@@ -1,6 +1,6 @@
 /* Einziger Lesebaustein für Reisedaten (das Admin SDK umgeht die Firestore-Regeln – deshalb feste Positivliste):
  *   trips (alle Reisen, Kopfdaten für die Auswahl) · trips/<id> · ships/<id> (nur Deckplan) · trips/<id>/{planitems, picks, plandays/meta, plandays/d<N> (alt),
- *   travel, stays, files, lists + tasks (nur gemeinsame), members/<uid> (nur Existenz)}
+ *   travel, stays, files, lists + tasks (nur gemeinsame), members/<uid> (nur Vorname n, für „Person“ bei Aufgaben)}
  * NIE: users/…, config/user_*, plandays/quiz_*, backups, photos, lists, tasks.
  * Bereinigt wird beim Lesen (keine Sitzplätze, Buchungsnummern, Kabine, Namen). Aufbereitung wie in der App (index.html/app.js). */
 'use strict';
@@ -21,7 +21,7 @@ function reader(S) {
     let ship = null;
     if (meta.ship && TRIP_RE.test(meta.ship)) { const s = await S.get('ships/' + meta.ship); if (s) { try { const d = JSON.parse(s.json || '{}'); ship = { dk: Array.isArray(d.dk) ? d.dk : [] }; } catch (e) { ship = { dk: [] }; } } }
     const base = 'trips/' + trip + '/';
-    const [items, pk, m, tv, st, fl, ls, tk] = await Promise.all([S.list(base + 'planitems'), S.list(base + 'picks'), S.get(base + 'plandays/meta'), S.list(base + 'travel'), S.list(base + 'stays'), S.list(base + 'files'), S.list(base + 'lists'), S.list(base + 'tasks')]);
+    const [items, pk, m, tv, st, fl, ls, tk, mb] = await Promise.all([S.list(base + 'planitems'), S.list(base + 'picks'), S.get(base + 'plandays/meta'), S.list(base + 'travel'), S.list(base + 'stays'), S.list(base + 'files'), S.list(base + 'lists'), S.list(base + 'tasks'), S.list(base + 'members')]);
     // Tagesplan: je Tag nach o, dann Kennung sortieren (wie planMigrate in app.js)
     const plan = {}; let legacy = false;
     if (items.length || (m && m.planV2)) {
@@ -43,8 +43,10 @@ function reader(S) {
     const files = fl.map(({ data }) => ({ title: data.title, days: data.days || [], tv: data.tv || [], ts: data.ts || 0 }));
     // ToDos: nur gemeinsame Listen (private liegen unter users/<uid>/ und werden nie gelesen)
     const lists = ls.filter(x => x.data && !x.data.priv).map(({ id, data }) => ({ id, name: data.name || 'Liste', ord: data.ord || 0 }));
-    const tasks = tk.filter(x => x.data && lists.some(l => l.id === x.data.list)).map(({ id, data }) => ({ id, text: data.text || '', done: !!data.done, due: data.due || '', list: data.list, note: data.note || '', ts: data.ts || 0, ki: data.ki || null }));
-    const v = { trip, meta, ports, ship, plan, picks, din, travel, stays, files, lists, tasks, planV2: !!(m && m.planV2) || items.length > 0 || !legacy, metaV2: !!(m && m.planV2) };   // neue Reise ohne alten Tagesplan: gleich im neuen Format
+    const tasks = tk.filter(x => x.data && lists.some(l => l.id === x.data.list)).map(({ id, data }) => ({ id, text: data.text || '', done: !!data.done, due: data.due || '', list: data.list, note: data.note || '', who: data.who || '', subs: Array.isArray(data.subs) ? data.subs.filter(x => x && x.text).map(x => ({ id: x.id, text: String(x.text), done: !!x.done })) : [], ts: data.ts || 0, ki: data.ki || null }));
+    // Mitreisende: nur die Vornamen, wie sie in der App bei „Person“ stehen (für Aufgaben)
+    const people = mb.map(x => x.data && x.data.n).filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 20));
+    const v = { trip, meta, ports, ship, plan, picks, din, travel, stays, files, lists, tasks, people, planV2: !!(m && m.planV2) || items.length > 0 || !legacy, metaV2: !!(m && m.planV2) };   // neue Reise ohne alten Tagesplan: gleich im neuen Format
     cache.set(trip, { at: Date.now(), v }); if (cache.size > 10) cache.delete(cache.keys().next().value);
     return v;
   }

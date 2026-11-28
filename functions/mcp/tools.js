@@ -129,8 +129,10 @@ function aufgaben(v, X, a) {
   v.lists.slice().sort((x, y) => (x.ord - y.ord) || x.name.localeCompare(y.name)).forEach(l => {
     const T = v.tasks.filter(t => t.list === l.id && (all || !t.done)).sort((x, y) => (x.done - y.done) || String(x.due || '9').localeCompare(String(y.due || '9')) || x.ts - y.ts);
     L.push(`Liste „${clean(l.name, 40)}“ (${v.tasks.filter(t => t.list === l.id && !t.done).length} offen):`);
-    L.push(T.length ? T.slice(0, 40).map(t => `- ${t.done ? '✓ ' : ''}${clean(t.text, 120)}${t.due ? ' · fällig ' + t.due : ''}${t.note ? ' · Notiz: „' + clean(t.note, 100) + '“' : ''} [${clean(t.id, 60)}]`).join('\n') : '- nichts offen');
+    L.push(T.length ? T.slice(0, 60).map(t => `- ${t.done ? '✓ ' : ''}${clean(t.text, 120)}${t.who ? ' · ' + clean(t.who, 20) : ''}${t.due ? ' · fällig ' + t.due : ''}${t.ki ? ' · 🤖' : ''} [${clean(t.id, 60)}]` +
+      (t.subs.length ? '\n  Unteraufgaben: ' + t.subs.map(x => (x.done ? '✓ ' : '☐ ') + clean(x.text, 100)).join(' · ') : '') + (t.note ? '\n  Notiz: ' + t.note.split('\n').map(z => clean(z, 1000)).join(' ⏎ ') : '')).join('\n') : '- nichts offen');
   });
+  if (v.people.length) L.unshift('Mitreisende (für „person“): ' + v.people.map(n => clean(n, 20)).join(', '));
   return HEAD + L.join('\n');
 }
 
@@ -226,8 +228,16 @@ function WRITE_TOOLS() {
     W('eintrag_loeschen', 'Eintrag löschen', 'Löscht einen Eintrag, den Claude selbst angelegt hat (andere Einträge bitte in der App löschen).',
       { id: S('Kennung aus tag_plan', { maxLength: 60 }) }, ['id'], (v, X, a, w) => writer(w).eintrag_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('aufgabe_anlegen', 'Aufgabe anlegen', 'Legt eine Aufgabe in einer gemeinsamen ToDo-Liste an. Gibt es mehrere Listen und keine Angabe, wird nachgefragt.',
-      { text: S('Aufgabe (max. 120 Zeichen)', { minLength: 1, maxLength: 120 }), liste: S('Name der Liste', { maxLength: 60 }), faellig: S('Fällig am JJJJ-MM-TT', { maxLength: 10 }), notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }) },
+      { text: S('Aufgabe (max. 120 Zeichen)', { minLength: 1, maxLength: 120 }), liste: S('Name der Liste', { maxLength: 60 }), faellig: S('Fällig am JJJJ-MM-TT', { maxLength: 10 }), notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }),
+        person: S('Vorname eines Mitreisenden (siehe aufgaben)', { maxLength: 30 }), unteraufgaben: { type: 'array', minItems: 0, maxItems: 30, description: 'Unteraufgaben als Texte', items: { type: 'string', minLength: 1, maxLength: 100 } } },
       ['text'], (v, X, a, w) => writer(w).aufgabe_anlegen(a), { destructiveHint: false, idempotentHint: false }),
+    W('aufgabe_aendern', 'Aufgabe ändern', 'Ändert eine gemeinsame Aufgabe (Kennung aus aufgaben): nur angegebene Felder. Leerer Text bei faellig/person/notiz entfernt den Wert. unteraufgaben ersetzt die ganze Liste (mit erledigt je Unteraufgabe).',
+      { id: S('Kennung aus aufgaben', { maxLength: 60 }), text: S('Neuer Text (max. 120 Zeichen)', { minLength: 1, maxLength: 120 }), notiz: S('Notiz (max. 1000 Zeichen)', { maxLength: 2000 }), faellig: S('Fällig am JJJJ-MM-TT; leer = ohne Termin', { maxLength: 10 }),
+        liste: S('In diese Liste verschieben', { maxLength: 60 }), person: S('Vorname eines Mitreisenden; leer = niemand', { maxLength: 30 }),
+        unteraufgaben: { type: 'array', minItems: 0, maxItems: 30, description: 'Komplette Liste der Unteraufgaben', items: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: S('Text', { minLength: 1, maxLength: 100 }), erledigt: { type: 'boolean' } } } } },
+      ['id'], (v, X, a, w) => writer(w).aufgabe_aendern(a), { destructiveHint: true, idempotentHint: true }),
+    W('aufgabe_loeschen', 'Aufgabe löschen', 'Löscht eine gemeinsame Aufgabe (Kennung aus aufgaben). Nur auf ausdrückliche Bitte des Nutzers; Rückgängig ist in der App möglich.',
+      { id: S('Kennung aus aufgaben', { maxLength: 60 }) }, ['id'], (v, X, a, w) => writer(w).aufgabe_loeschen(a), { destructiveHint: true, idempotentHint: true }),
     W('aufgabe_erledigt', 'Aufgabe abhaken', 'Hakt eine Aufgabe ab (oder macht sie mit erledigt = false wieder offen). Kennung aus aufgaben.',
       { id: S('Kennung aus aufgaben', { maxLength: 60 }), erledigt: { type: 'boolean', description: 'Standard true' } }, ['id'], (v, X, a, w) => writer(w).aufgabe_erledigt(a), { destructiveHint: false, idempotentHint: true }),
     W('abendessen', 'Abendessen anpassen', 'Abendessen an einem Tag: fällt aus, andere Uhrzeit oder wieder normal.',

@@ -313,7 +313,7 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const tip = docs('planitems').find(z => !z.x); if (tip) assert.equal((await W(WT.access_token, 'eintrag_aendern', { id: tip.id, name: 'X' })).err, true);
   });
   await test('aufgaben: nur gemeinsame Listen; anlegen, abhaken; private bleiben unsichtbar', async () => {
-    const a = (await call(WT.access_token, 'aufgaben', {})).content[0].text; assert.match(a, /Packliste/); assert.match(a, /Sonnencreme \[t2\]/); assert.ok(!/AUFGABEGEHEIM|PRIVLISTE/.test(a));
+    const a = (await call(WT.access_token, 'aufgaben', {})).content[0].text; assert.match(a, /Packliste/); assert.match(a, /Sonnencreme · A \[t2\]/); assert.match(a, /Mitreisende \(für „person“\): Anna/); assert.ok(!/AUFGABEGEHEIM|PRIVLISTE/.test(a));
     const r = await W(WT.access_token, 'aufgabe_anlegen', { text: 'Reisepass prüfen', faellig: '2099-04-20' }); assert.equal(r.err, false, r.t); assert.match(r.t, /Packliste/);
     const t = docs('tasks').find(x => x.text === 'Reisepass prüfen'); assert.equal(t.list, 'l1'); assert.equal(t.done, false); assert.equal(t.due, '2099-04-20'); assert.equal(t.ki.neu, 1);
     assert.equal((await W(WT.access_token, 'aufgabe_anlegen', { text: 'X', liste: 'Gibtsnicht' })).err, true);
@@ -634,6 +634,26 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const e = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Lange Notiz', notiz: n }); assert.ok(!e.err, e.t);
     assert.equal(docs('planitems').find(t => t.n === 'Lange Notiz').note, n);
     await W(WT.access_token, 'aufgabe_anlegen', { text: 'Zu lang', notiz: 'y'.repeat(1500) }); assert.equal(docs('tasks').find(t => t.text === 'Zu lang').note.length, 1000);
+  });
+  await test('aufgaben: ändern (Text, Notiz, Termin, Person, Liste, Unteraufgaben), erledigt/offen, löschen, alles im Protokoll', async () => {
+    S.D.set('trips/' + id + '/lists/l2', { name: 'Vor Ort', ord: 1 });
+    const c = await W(WT.access_token, 'aufgabe_anlegen', { text: 'eSIM kaufen', liste: 'Packliste', person: 'anna', unteraufgaben: ['Anbieter wählen', 'Installieren'] }); assert.ok(!c.err, c.t);
+    const tid = /\[(t[^\]]+)\]/.exec(c.t)[1]; let t = S.D.get('trips/' + id + '/tasks/' + tid); assert.equal(t.who, 'Anna'); assert.deepEqual(t.subs.map(x => x.text), ['Anbieter wählen', 'Installieren']);
+    assert.ok((await W(WT.access_token, 'aufgabe_anlegen', { text: 'x', liste: 'Packliste', person: 'Fremder' })).err, 'unbekannte Person');
+    const sid = t.subs[0].id;
+    const u = await W(WT.access_token, 'aufgabe_aendern', { id: tid, text: 'eSIM kaufen (Karibik)', notiz: 'Zeile 1\nZeile 2', faellig: '2099-04-30', liste: 'Vor Ort', unteraufgaben: [{ text: 'Anbieter wählen', erledigt: true }, { text: 'QR-Code sichern' }] });
+    assert.ok(!u.err, u.t); t = S.D.get('trips/' + id + '/tasks/' + tid);
+    assert.equal(t.text, 'eSIM kaufen (Karibik)'); assert.equal(t.note, 'Zeile 1\nZeile 2'); assert.equal(t.due, '2099-04-30'); assert.equal(t.list, 'l2'); assert.equal(t.who, 'Anna');
+    assert.equal(t.subs[0].id, sid, 'Kennung der Unteraufgabe bleibt'); assert.equal(t.subs[0].done, true); assert.equal(t.subs.length, 2);
+    const v2 = (await W(RT.access_token, 'aufgaben', {})).t; assert.match(v2, /Unteraufgaben: ✓ Anbieter wählen · ☐ QR-Code sichern/); assert.match(v2, /Notiz: Zeile 1 ⏎ Zeile 2/);
+    await W(WT.access_token, 'aufgabe_aendern', { id: tid, faellig: '', person: '' }); t = S.D.get('trips/' + id + '/tasks/' + tid); assert.equal(t.due, ''); assert.equal(t.who, '');
+    assert.match((await W(WT.access_token, 'aufgabe_aendern', { id: tid, faellig: '' })).t, /Keine Änderung/);
+    assert.match((await W(WT.access_token, 'aufgabe_erledigt', { id: tid })).t, /Erledigt/); assert.match((await W(WT.access_token, 'aufgabe_erledigt', { id: tid, erledigt: false })).t, /Wieder offen/);
+    // löschen: auch Aufgaben, die nicht von Claude stammen (t2), mit Protokoll
+    const d = await W(WT.access_token, 'aufgabe_loeschen', { id: 't2' }); assert.ok(!d.err, d.t); assert.ok(!S.D.get('trips/' + id + '/tasks/t2'));
+    const lg = docs('kilog').filter(x => x.col === 'tasks' && x.doc === 't2').pop(); assert.equal(lg.before.text, 'Sonnencreme'); assert.equal(lg.after, null);
+    S.D.set('trips/' + id + '/tasks/t2', lg.before);   // für spätere Tests zurück
+    assert.ok((await W(WT.access_token, 'aufgabe_loeschen', { id: 'tp' })).err, 'private Aufgabe nicht löschbar');
   });
   await test('reisen: Feld reise in allen Werkzeugen mit Reisedaten, nicht bei Entwürfen', async () => {
     const tl = (await (await rpc(WT.access_token, 'tools/list')).json()).result.tools;

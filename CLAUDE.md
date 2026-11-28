@@ -90,6 +90,7 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
     App: Ausflüge anlegen/bearbeiten/löschen (`exEditDlg`, `exDelete`; Code-Wechsel nimmt Wahl und Foto mit).
     Orte je Ausflug `ex[].orte` (`exOrteHTML`, `exProgHTML`, `exOrtOpen`: online Google Maps, offline `MAPMARK`-Pin; `exOrteDlg`). Teil-Import gemerkt, nicht gebaut.
   - „Über den Ort“ / „Tipps vor Ort“ (früher „Über den Ort und Tipps“ / „Orte im Detail“): `ort_info`, `ort_info_setzen`, `tipps_anlegen`, `tipp_loeschen` (gleicher Schreibweg, `kiInfo`/`ki`); App `poiFix` ergänzt Position.
+  - Aufgaben: `aufgaben` (mit Person, Unteraufgaben, Notiz), `aufgabe_anlegen`/`aufgabe_aendern`/`aufgabe_erledigt`/`aufgabe_loeschen` – alles wie in der App.
   - Ortssuche des Servers: `geo.js` (Photon → Nominatim, Fehler im Log `firebase functions:log --only mcp`).
   - Server-Tests: `node functions/test/mcp.test.js`.
   - Hochladen nur `firebase deploy --only functions:mcp` (Nutzer, Cloud Shell).
@@ -130,7 +131,8 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - **Blauer Textlink mit ›** für Navigation und Aktionen in Listen (`.lnk`): „Deckplan ›“, „+ Eintrag“, „📎 Datei“, „Weg ›“.
 - **Blauer Knopf** (`.chip.btn`) nur für die eine Hauptaktion eines Fensters; **beige** (`.chip`) für Nebenaktionen.
 - **Löschen** rot umrandet, rechts – mit „Rückgängig“-Meldung (`undoToast`).
-- **Halbe Fenster (Handy):** am Griff/Kopf ziehen – drei Größen: Standard (Inhaltshöhe), Mitte, fast oben; darunter schließen (`sheetSnaps`).
+- **Halbe Fenster (Handy):** am Griff/Kopf ziehen – drei Größen: Standard (Inhaltshöhe), Mitte, fast oben; ab ~30 px Zug die nächste Größe in
+  Zugrichtung, darunter schließen (`sheetSnaps`). Griff und Kopf bleiben beim Scrollen oben stehen (sticky). Notizfelder: `noteFit` (ganzer Text sichtbar, ziehbar).
 - Seiten haben „‹“ oben links, kein ✕; Formulare haben „Speichern/Abbrechen“; kleine Info-Fenster schließen per Wischen/Antippen daneben.
 - Info-Texte auf/zu per Antippen, immer nur eins offen. Kategorie-Leisten in einer Zeile (wischbar bzw. Kacheln), kein Umbruch.
 - Vor größeren Umbauten: Screenshot-Vorschau zeigen und fragen; Header-Gestaltung nicht ändern (Nutzerwunsch).

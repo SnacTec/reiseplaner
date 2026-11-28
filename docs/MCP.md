@@ -45,7 +45,9 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
 - Claude kann dann:
   - Einträge im Tagesplan anlegen (auch täglich bis Tag N), ändern und löschen. Löschen geht nur bei Einträgen,
     die Claude selbst angelegt hat.
-  - Gemeinsame ToDos anlegen und abhaken.
+  - Gemeinsame ToDos wie in der App: anlegen (mit Person, Termin, Notiz bis 1000 Zeichen, Unteraufgaben), ändern
+    (`aufgabe_aendern`, auch Liste wechseln und Unteraufgaben abhaken), erledigen/wieder öffnen, löschen (`aufgabe_loeschen`, nur auf Bitte).
+    Claude sieht dafür die Vornamen der Mitreisenden (wie bei „Person“ in der App).
   - Das Abendessen an einem Tag ausfallen lassen, auf eine andere Zeit legen oder wieder normal setzen.
   - Ausflüge wählen oder abwählen.
   - **Veranstalter-Ausflüge eintragen** (`ausfluege_anlegen`): bis zu 25 je Tag auf einmal, z. B. aus einem Screenshot des
@@ -84,7 +86,7 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
 Einfach fragen, z. B. „Was machen wir heute?“, „Plan für Tag 3“, „Wann geht morgen der Flug?“,
 „Welche Tipps gibt es für den nächsten Hafen?“, mit Eintragen auch „Trag an Tag 5 Schnorcheln von 10 bis 12 ein“.
 Lesende Werkzeuge: `reisen`, `reise_info`, `tag_plan`, `jetzt`, `an_abreise`, `suchen`, `ort_info`, `tipps`, `ausfluege`, `aufgaben`, `reise_format`, `reise_pruefen`.
-Eintragende: `eintrag_anlegen`, `eintrag_aendern`, `eintrag_loeschen`, `aufgabe_anlegen`, `aufgabe_erledigt`,
+Eintragende: `eintrag_anlegen`, `eintrag_aendern`, `eintrag_loeschen`, `aufgabe_anlegen`, `aufgabe_aendern`, `aufgabe_erledigt`, `aufgabe_loeschen`,
 `abendessen`, `ausflug_waehlen`, `ausfluege_anlegen`, `ausflug_loeschen`, `ort_info_setzen`, `tipps_anlegen`, `tipp_loeschen`, `letzte_aenderungen`, `reise_entwurf_speichern`.
 
 ## Welche Reise?

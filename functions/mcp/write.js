@@ -34,6 +34,8 @@ function writer(W) {
     for (const [d, a] of Object.entries(v.plan)) { const k = (a || []).findIndex(x => x.id === id); if (k >= 0) return { day: +d, it: a[k] }; }
     fail('Diesen Eintrag gibt es nicht (mehr). Bitte tag_plan neu lesen.'); };
   const nextO = d => 1000 + (v.plan[d] || []).length;
+  // Person einer Aufgabe: nur Vornamen der Mitreisenden (wie in der App)
+  const personOf = q => { const n = nrm(q), p = (v.people || []).find(x => nrm(x) === n) || (v.people || []).find(x => nrm(x).startsWith(n)); if (!p) fail(`„${clean(q, 30)}“ ist kein Mitreisender. Möglich: ${(v.people || []).map(x => clean(x, 20)).join(', ') || 'noch niemand angemeldet'}.`); return p; };
 
   /* Ort: an Bord aus dem Deckplan, sonst Ortssuche (Photon) nahe der Station; Claude liefert nie Koordinaten */
   function shipFind(q) {   // wie shipFind in app.js: Name im Deckplan enthält den Suchtext; „Deck 9“ im Text wählt das Deck
@@ -139,9 +141,41 @@ function writer(W) {
       let l = L.length === 1 ? L[0] : null;
       if (a.liste) { const q = nrm(a.liste); l = L.find(x => nrm(x.name) === q) || L.find(x => nrm(x.name).includes(q) || q.includes(nrm(x.name))) || null; if (!l) fail(`Die Liste „${clean(a.liste, 40)}“ gibt es nicht. Listen: ${L.map(x => '„' + clean(x.name, 40) + '“').join(', ')}.`); }
       if (!l) return `In welche Liste? Es gibt: ${L.map(x => '„' + clean(x.name, 40) + '“').join(', ')}. Bitte nachfragen und mit liste erneut aufrufen.`;
-      const id = nid('t'), doc = { ts: now, done: false, text, who: '', due: a.faellig || '', list: l.id, note: a.notiz ? note(a.notiz, 1000) : '', subs: [], ki: ki(true) };
+      const who = a.person ? personOf(a.person) : '';
+      const id = nid('t'), doc = { ts: now, done: false, text, who, due: a.faellig || '', list: l.id, note: a.notiz ? note(a.notiz, 1000) : '', subs: (a.unteraufgaben || []).map(x => clean(x, 100)).filter(Boolean).map(x => ({ id: nid('s'), text: x, done: false })), ki: ki(true) };
       await S.txn(async T => { T.set(base + 'tasks/' + id, doc); const [lk, ld] = logDoc('aufgabe_anlegen', 'tasks', id, null, doc, `Aufgabe „${text}“ angelegt (${l.name})`); T.set(lk, ld); });
       return `Aufgabe angelegt in „${clean(l.name, 40)}“: ${text}${doc.due ? ' (fällig ' + doc.due + ')' : ''} [${id}]`;
+    },
+
+    async aufgabe_aendern(a) {
+      if (!ID.test(String(a.id || ''))) fail('Unbekannte Kennung. Die Kennungen stehen in aufgaben in eckigen Klammern.');
+      const t = v.tasks.find(x => x.id === a.id); if (!t) fail('Diese Aufgabe gibt es nicht (oder sie ist privat).');
+      const f = {};
+      if (a.text != null) { f.text = clean(a.text, 120); if (!f.text) fail('Der Text darf nicht leer sein.'); }
+      if (a.notiz != null) f.note = note(a.notiz, 1000);
+      if (a.faellig != null) { if (a.faellig !== '' && !DATE.test(a.faellig)) fail('Fällig bitte als JJJJ-MM-TT (oder leer).'); f.due = a.faellig; }
+      if (a.person != null) f.who = a.person === '' ? '' : personOf(a.person);
+      if (a.liste != null) { const q = nrm(a.liste), l = v.lists.find(x => nrm(x.name) === q) || v.lists.find(x => nrm(x.name).includes(q)); if (!l) fail(`Die Liste „${clean(a.liste, 40)}“ gibt es nicht. Listen: ${v.lists.map(x => '„' + clean(x.name, 40) + '“').join(', ')}.`); f.list = l.id; }
+      if (a.unteraufgaben != null) { const old = t.subs || []; f.subs = a.unteraufgaben.map(x => { const tx = clean(x.text, 100), o = old.find(y => y.text === tx); return { id: o ? o.id : nid('s'), text: tx, done: !!x.erledigt }; }).filter(x => x.text); }
+      if (!Object.keys(f).length) fail('Keine Angabe zum Ändern.');
+      const key = base + 'tasks/' + a.id;
+      const r = await S.txn(async T => { const cur = await T.get(key); if (!cur) return { e: 'Diese Aufgabe gibt es nicht (mehr).' };
+        const nx = { ...cur, ...f }; if (JSON.stringify({ ...cur, ki: 0 }) === JSON.stringify({ ...nx, ki: 0 })) return { same: true };
+        nx.ki = ki(cur.ki && cur.ki.neu); T.set(key, { ...f, ki: nx.ki }, true);
+        const [lk, ld] = logDoc('aufgabe_aendern', 'tasks', a.id, cur, nx, `Aufgabe „${nx.text}“ geändert`); T.set(lk, ld); return { nx }; });
+      if (r.e) fail(r.e); if (r.same) return 'Keine Änderung nötig – die Aufgabe ist schon so.';
+      const nx = r.nx, ln = (v.lists.find(l => l.id === nx.list) || {}).name || '';
+      return `Geändert: ${clean(nx.text, 120)}${ln ? ' (' + clean(ln, 40) + ')' : ''}${nx.who ? ' · ' + clean(nx.who, 20) : ''}${nx.due ? ' · fällig ' + nx.due : ''}${(nx.subs || []).length ? ' · ' + nx.subs.length + ' Unteraufgaben' : ''}${nx.note ? ' · Notiz ' + nx.note.length + ' Zeichen' : ''} [${a.id}]`;
+    },
+
+    async aufgabe_loeschen(a) {
+      if (!ID.test(String(a.id || ''))) fail('Unbekannte Kennung. Die Kennungen stehen in aufgaben in eckigen Klammern.');
+      if (!v.tasks.find(x => x.id === a.id)) fail('Diese Aufgabe gibt es nicht (oder sie ist privat).');
+      const key = base + 'tasks/' + a.id;
+      const r = await S.txn(async T => { const cur = await T.get(key); if (!cur) return { e: 'Diese Aufgabe gibt es nicht (mehr).' };
+        T.del(key); const [lk, ld] = logDoc('aufgabe_loeschen', 'tasks', a.id, cur, null, `Aufgabe „${cur.text}“ gelöscht`); T.set(lk, ld); return { cur }; });
+      if (r.e) fail(r.e);
+      return `Gelöscht: ${clean(r.cur.text, 120)}. Rückgängig in der App unter Einstellungen → Konto → Änderungen durch KI.`;
     },
 
     async aufgabe_erledigt(a) {

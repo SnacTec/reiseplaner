@@ -383,6 +383,28 @@ for (const [label, opt] of [['Handy', { device: 'Pixel 7' }], ['PC', { viewport:
     await c.close(); ok(!p.errs.length, p.errs.join(' | '));
   });
 
+test('fenster: Griff bleibt beim Scrollen oben, kurzer Zug nach oben vergrößert, Notiz beim Öffnen ganz sichtbar', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), H0 = await p.evaluate(() => innerHeight);
+  const hgt = () => p.evaluate(() => Math.round(document.getElementById('dlg').getBoundingClientRect().height));
+  const drag = async dy => { const g = await p.$('#dlg .grab'), b = await g.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 4; i++) await p.mouse.move(x, y + dy * i / 4); await p.mouse.up(); await p.waitForTimeout(350); };
+  // Aufgabe mit langer Notiz: Feld so hoch wie der Text
+  const long = Array.from({ length: 14 }, (_, i) => 'Zeile ' + (i + 1) + ' der Notiz (erfunden).').join('\n');
+  await p.evaluate(n => { tsPutTask({ id: 'tn1', ts: 1, done: false, text: 'Notiz-Test', who: '', due: '', list: (TS.lists[0] || {}).id || '', note: n, subs: [] }); }, long);
+  await p.evaluate(() => taskDlg('tn1')); await p.waitForTimeout(400);
+  const ta = await p.evaluate(() => { const e = document.querySelector('#tf2 [name=note]'); return { sh: e.scrollHeight, ch: e.clientHeight, rs: getComputedStyle(e).resize }; });
+  ok(ta.ch >= ta.sh - 2 && /vertical|both/.test(ta.rs), 'Notiz nicht ganz sichtbar: ' + JSON.stringify(ta));
+  // Mitte: im Fenster scrollen – Griff und Kopf bleiben oben, Ziehen am Griff geht trotzdem
+  const h1 = await hgt(); await drag(Math.round(h1 - H0 * .5)); const h2 = await hgt(); ok(Math.abs(h2 - Math.round(H0 * .5)) <= 3, 'Mitte: ' + h2);
+  await p.evaluate(() => { document.getElementById('dlg').scrollTop = 400; }); await p.waitForTimeout(200);
+  const g = await p.evaluate(() => { const d = document.getElementById('dlg').getBoundingClientRect(), b = document.querySelector('#dlg .grab').getBoundingClientRect(), h = document.querySelector('#dlg .hd').getBoundingClientRect(); return { gd: Math.round(b.top - d.top), hd: Math.round(h.top - b.bottom), st: document.getElementById('dlg').scrollTop }; });
+  ok(g.st > 100 && Math.abs(g.gd) <= 2 && g.hd >= -2 && g.hd <= 12, 'Griff/Kopf nicht oben: ' + JSON.stringify(g));
+  // kurzer Zug nach oben (50 px) → nächste Größe, noch einer → fast oben
+  await drag(-50); const h3 = await hgt(); ok(h3 > h2 + 100, 'kurzer Zug nach oben: ' + h2 + ' → ' + h3);
+  if (h3 < Math.round(H0 * .92) - 3) { await drag(-50); ok(Math.abs((await hgt()) - Math.round(H0 * .92)) <= 3, 'zweiter kurzer Zug: fast oben'); }
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 /* ---------- Tagesplan ---------- */
 test('tagesplan: Eintrag hinzufügen und Reihenfolge Ab Schiff → … → Zurück an Bord', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');

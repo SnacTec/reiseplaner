@@ -424,6 +424,8 @@ nahe der Station, und speichert den Treffer mit dem Vermerk „Ort automatisch g
   weg, speichert `ausfluege_anlegen` die Ausflüge trotzdem, behält vorhandene Orte und meldet die fehlenden. Timeout 60 s.
 - **Löschen erweitert** (R116, Nutzerwunsch): `ausflug_loeschen` löscht jeden Ausflug oder alle eines Tages (`alle: true`), nur auf
   ausdrückliche Bitte; je Ausflug Protokoll/Rückgängig. App: Ausflüge anlegen/bearbeiten/löschen (`exEditDlg`, `exDelete`, `exStore`).
+- **Aufgaben vollständig** (R120): `aufgabe_aendern` (Text, Notiz ≤ 1000, Termin, Person, Liste, Unteraufgaben), `aufgabe_loeschen`
+  (jede gemeinsame, auf Bitte), `aufgaben` zeigt Person, Unteraufgaben und ganze Notiz; Vornamen der Mitreisenden aus `members` (nur `n`).
 - **Gemerkt, nicht gebaut:** Teil-Import nur für Ausflüge (`reiseplaner-ausfluege-1`, gleiche Zusammenführ-Logik).
 
 ### 9.11 „Über den Ort“ und „Tipps vor Ort“ über den Konnektor (28.11.2026, Nutzerwunsch: „Reise über Claude ändern“)
