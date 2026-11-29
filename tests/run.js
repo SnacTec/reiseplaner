@@ -602,6 +602,16 @@ test('liegezeit von Claude: Rückgängig stellt sie wieder her; ältere Protokol
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('karte: ganz nah hineinzoomen in der Übersichtskarte ohne Absturz (gestrichelte Linien ab starker Vergrößerung durchgezogen)', async ({ browser, base }) => {
+  const c = await H.context(browser, { viewport: { width: 1400, height: 900 } }), p = await H.open(c, base, H.trip('kreuzfahrt'), '#karte');
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => /Übersichtskarte/.test(b.textContent)); if (b) b.click(); }); await p.waitForTimeout(800);
+  const r0 = await p.evaluate(() => svg.classList.contains('deep'));
+  await p.mouse.move(700, 450); for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(40); }
+  const r = await p.evaluate(() => ({ deep: svg.classList.contains('deep'), dash: getComputedStyle(svg.querySelector('.route') || svg).strokeDasharray, z: M.W / vb.w }));
+  ok(!r0 && r.deep && r.dash === 'none' && r.z > 1000, 'tief gezoomt: ' + JSON.stringify(r));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

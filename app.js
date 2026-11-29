@@ -988,7 +988,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='29.11. · R128';
+const APP_VER='29.11. · R129';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1423,7 +1423,9 @@ function scaleBar(){let e=document.getElementById('scbar');const mc=document.que
   if(!M){e.style.display='none';return}
   const mpx=mpu(vb.y+vb.h/2)*vb.w/cw,nice=[10,20,50,100,200,500,1000,2000,5000,10000,20000,50000,100000,200000,500000],tgt=mpx*90;let L=nice[0];for(const n of nice)if(n<=tgt)L=n;
   e.style.display='flex';e.innerHTML='<span class="n">N ↑</span><span class="bar" style="width:'+Math.round(L/mpx)+'px"></span><span>'+(L>=1000?L/1000+' km':L+' m')+'</span>'}
-function applyVB(){clamp();svg.style.setProperty('--u',vb.w/cw);svg.querySelectorAll('.wringl').forEach(e=>{e.style.display=(+e.dataset.r)/(vb.w/cw)<50?'none':''});svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);updateDetail();layout();scaleBar();tilesUpdate();if(window.__osmReady)osmSched()}
+/* Gestrichelte Linien (Route, Ringe, Riffe) haben Striche in Bildschirm-Pixeln: bei starker Vergrößerung wären es
+   Hunderttausende Striche über die ganze Route – das brachte den Browser zum Absturz (Speicher). Ab da durchgezogen (deep). */
+function applyVB(){clamp();svg.style.setProperty('--u',vb.w/cw);svg.classList.toggle('deep',!!M&&M.W/vb.w>40);svg.querySelectorAll('.wringl').forEach(e=>{e.style.display=(+e.dataset.r)/(vb.w/cw)<50?'none':''});svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);updateDetail();layout();scaleBar();tilesUpdate();if(window.__osmReady)osmSched()}
 function measure(){const r=wrap.getBoundingClientRect();cw=Math.max(200,r.width);ch=Math.max(160,r.height)}
 const cv=document.createElement('canvas').getContext('2d');
 const tw=(s,f)=>{cv.font=f;return cv.measureText(s).width};
@@ -1624,7 +1626,8 @@ function tilesUpdate(){
       if(tErr>=4&&tLoaded===0&&!tDead){tErr=0;if(tMode==='img'){tMode='fetch';g.innerHTML='';tiles.clear();setTimeout(tilesUpdate,50);tAttr();return}tProv++;if(tProv>=TP.length){tProv=0;tDead=true;g.innerHTML='';tiles.clear()}else{g.innerHTML='';tiles.clear();setTimeout(tilesUpdate,50)}}
       tAttr()});
   }
-  for(const [k,im] of tiles){if(+im.dataset.z===z&&!want.has(k)){im.remove();tiles.delete(k)}}
+  // Kacheln weit entfernter Zoomstufen sofort weg (sie würden riesig hochgerechnet); die Nachbarstufen bleiben als Übergang
+  for(const [k,im] of tiles){const iz=+im.dataset.z;if((iz===z&&!want.has(k))||Math.abs(iz-z)>2){im.remove();tiles.delete(k)}}
   clearTimeout(tStuck);if(tLoaded===0)tStuck=setTimeout(()=>{if(tLoaded===0&&!tDead&&tiles.size){tErr=4;[...tiles.values()][0].dispatchEvent(new Event('error'))}},4000);
   clearTimeout(tTimer);tTimer=setTimeout(()=>{for(const [k,im] of tiles)if(+im.dataset.z!==tCur&&tiles.size>0){im.remove();tiles.delete(k)}tAttr()},700);
   tAttr();
