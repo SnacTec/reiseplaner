@@ -988,7 +988,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='29.11. · R130';
+const APP_VER='29.11. · R131';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1983,7 +1983,9 @@ function zoomAt(cx,cy,f){
   const nw=Math.max(minW(),Math.min(vb.w*f,M.W*2));const k=nw/vb.w;
   vb.x+=(vb.w-nw)*fx;vb.y+=(vb.h-nw*ch/cw)*fy;vb.w=nw;applyVB();
 }
-wrap.addEventListener('wheel',e=>{hideTip();e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0016))},{passive:false});
+// Mausrad: mehrere Ereignisse je Bildaufbau zusammenfassen (schnelles Drehen liefert viele) – einmal rechnen statt mehrmals
+let whl=null;wrap.addEventListener('wheel',e=>{hideTip();e.preventDefault();const f=Math.exp(e.deltaY*0.0016);
+  if(whl){whl.f*=f;whl.x=e.clientX;whl.y=e.clientY;return}whl={f,x:e.clientX,y:e.clientY};requestAnimationFrame(()=>{const w=whl;whl=null;zoomAt(w.x,w.y,w.f)})},{passive:false});
 $('#zin').onclick=()=>{const r=wrap.getBoundingClientRect();zoomAt(r.left+cw/2,r.top+ch/2,0.6)};
 $('#zout').onclick=()=>{const r=wrap.getBoundingClientRect();zoomAt(r.left+cw/2,r.top+ch/2,1.6)};
 $('#zhome').onclick=()=>{home();applyVB()};
@@ -2000,12 +2002,23 @@ function groups(){
    Dann nur das Stück im sichtbaren Ausschnitt (mit Rand) zeichnen: einmal in Punkte zerlegen, dann je Ausschnitt zuschneiden. */
 function routeClip(){const e=svg.querySelector('#rtg .rtmain');if(!e)return;
   if(!svg.classList.contains('deep')){if(e.dataset.full){e.setAttribute('d',e.dataset.full);delete e.dataset.full}return}
-  if(!e.dataset.full){e.dataset.full=e.getAttribute('d');try{const L=e.getTotalLength(),n=Math.min(8000,Math.max(200,Math.ceil(L/0.5)));e._pts=[];for(let i=0;i<=n;i++){const q=e.getPointAtLength(L*i/n);e._pts.push([q.x,q.y])}}catch(x){e._pts=[]}}
+  if(!e.dataset.full){e.dataset.full=e.getAttribute('d');if(!e._pts)e._pts=pathPts(e.dataset.full)}
   const P=e._pts||[],m=Math.max(vb.w,vb.h),x0=vb.x-m,y0=vb.y-m,x1=vb.x+vb.w+m,y1=vb.y+vb.h+m;let d='',on=false;
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
     const vis=!(Math.max(a[0],b[0])<x0||Math.min(a[0],b[0])>x1||Math.max(a[1],b[1])<y0||Math.min(a[1],b[1])>y1);
     if(vis){if(!on)d+='M'+a[0].toFixed(3)+' '+a[1].toFixed(3);d+='L'+b[0].toFixed(3)+' '+b[1].toFixed(3);on=true}else on=false}
   e.setAttribute('d',d||'M0 0')}
+/* Pfad der Route (M/L/Q/C, absolute Koordinaten) selbst in Punkte zerlegen – getPointAtLength war beim Umschalten zu langsam */
+function pathPts(d){const T=String(d).match(/[MLQC]|-?\d*\.?\d+(?:e-?\d+)?/g)||[],P=[];let i=0,c='',x=0,y=0;const num=()=>+T[i++];
+  const seg=(n,f)=>{for(let k=1;k<=n;k++)P.push(f(k/n))};
+  while(i<T.length){if(/[MLQC]/.test(T[i]))c=T[i++];
+    if(c==='M'||c==='L'){x=num();y=num();P.push([x,y])}
+    else if(c==='Q'){const x1=num(),y1=num(),x2=num(),y2=num(),x0=x,y0=y,n=Math.min(400,Math.max(4,Math.ceil((Math.hypot(x1-x0,y1-y0)+Math.hypot(x2-x1,y2-y1))/0.5)));
+      seg(n,t=>{const u=1-t;return [u*u*x0+2*u*t*x1+t*t*x2,u*u*y0+2*u*t*y1+t*t*y2]});x=x2;y=y2}
+    else if(c==='C'){const x1=num(),y1=num(),x2=num(),y2=num(),x3=num(),y3=num(),x0=x,y0=y,n=Math.min(400,Math.max(4,Math.ceil((Math.hypot(x1-x0,y1-y0)+Math.hypot(x2-x1,y2-y1)+Math.hypot(x3-x2,y3-y2))/0.5)));
+      seg(n,t=>{const u=1-t;return [u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3,u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3]});x=x3;y=y3}
+    else i++}
+  return P}
 function routeGeo(){
   const R=D.route&&D.route.legs?D.route:{legs:[]};
   const S=D.ports.filter(p=>p.kind!=='sea'&&p.ox!=null),ship=TRIP.kind==='kreuzfahrt'||!!TRIP.ship,xy=q=>llxy(q[0],q[1]).map(v=>v.toFixed(1)).join(',');

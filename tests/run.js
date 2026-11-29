@@ -612,6 +612,10 @@ test('karte: ganz nah hineinzoomen ohne Absturz (bis Straßenebene, Route nur im
   for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, 300); await p.waitForTimeout(20); }
   const b = await p.evaluate(() => { const e = svg.querySelector('#rtg .rtmain'); return { deep: svg.classList.contains('deep'), clip: !!e.dataset.full }; });
   ok(!b.deep && !b.clip, 'herausgezoomt wieder ganze Route: ' + JSON.stringify(b));
+  // Umschalten in den Nah-Modus muss schnell sein (Route selbst zerlegt, nicht per getPointAtLength)
+  const sw = await p.evaluate(() => { const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; vb.w = M.W / 41; vb.h = vb.w * ch / cw; vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2;
+    const t0 = performance.now(); applyVB(); return { ms: performance.now() - t0, pts: (svg.querySelector('#rtg .rtmain')._pts || []).length }; });
+  ok(sw.ms < 60 && sw.pts > 50, 'Umschalten zu langsam: ' + JSON.stringify(sw));
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
