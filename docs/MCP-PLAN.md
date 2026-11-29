@@ -325,7 +325,7 @@ Geschätzter Aufwand: S1 mittel, S2–S4 groß (Hauptteil), S5–S7 klein.
     mit **Rückgängig**.
   - Die Firestore-Regeln müssen dafür **nicht** geändert werden: `trips/{trip}/{coll}/{id}` gilt schon für neue Sammlungen.
 - **Grenzen:**
-  - Höchstens 30 Änderungen pro Stunde und 150 pro Tag je Person.
+  - Höchstens 150 Änderungen pro Stunde und 600 pro Tag je Person (bis R132: 30/150).
   - Ein Aufruf ändert genau einen Eintrag. Ausnahme ist „wiederholen bis Tag N“ wie in der App, höchstens 30 Kopien.
 - **Schutz vor untergeschobenen Anweisungen** (z. B. Text in einer Webseite, die Claude liest):
   - Werkzeuge verlangen klare Einzelwerte, keine freien „Befehle“.

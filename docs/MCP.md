@@ -72,7 +72,7 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
 - **In der App:** Änderungen von Claude tragen ein 🤖. Unter Einstellungen → Konto → „Änderungen durch KI ›“ lässt sich
   jede Änderung rückgängig machen.
 - **Empfehlung:** In Claude die schreibenden Werkzeuge auf „Vorher fragen“ stellen, dann bestätigst du jede Änderung.
-- **Grenzen:** höchstens 30 Änderungen pro Stunde und 150 pro Tag je Person.
+- **Grenzen:** höchstens 150 Änderungen pro Stunde und 600 pro Tag je Person; insgesamt 400 Aufrufe pro Stunde, 2000 pro Tag (`functions/mcp/config.js` `LIMITS`).
 
 ## Neue Reise als Entwurf (Stufe 2b)
 - „Bau mir aus diesen Unterlagen eine neue Reise“: Claude holt sich mit `reise_format` die Format-Beschreibung und eine
