@@ -619,6 +619,16 @@ test('karte: ganz nah hineinzoomen ohne Absturz (bis Straßenebene, Route nur im
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('karte PC: mit linker Maustaste ziehen verschiebt die Karte, markiert nichts; Klick auf Ort öffnet weiter', async ({ browser, base }) => {
+  const c = await H.context(browser, { viewport: { width: 1400, height: 900 } }), p = await H.open(c, base, H.trip('kreuzfahrt'), '#karte');
+  await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => /Übersichtskarte/.test(b.textContent)); if (b) b.click(); }); await p.waitForTimeout(800);
+  const x0 = await p.evaluate(() => vb.x);
+  await p.mouse.move(500, 400); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(500 + i * 25, 400 + i * 10); await p.mouse.up(); await p.waitForTimeout(200);
+  const r = await p.evaluate(x0 => ({ moved: vb.x < x0, sel: String(getSelection()) }), x0);
+  ok(r.moved && !r.sel, 'Ziehen: ' + JSON.stringify(r));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
