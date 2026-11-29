@@ -91,7 +91,7 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
     App: 🤖, `kiExUndo`, Listener auf `trips/<id>` → „Neu laden“; Fotos nur in der App (`exPhotoDlg`, `exPh`).
     App: Ausflüge anlegen/bearbeiten/löschen (`exEditDlg`, `exDelete`; Code-Wechsel nimmt Wahl und Foto mit).
     Orte je Ausflug `ex[].orte` (`exOrteHTML`, `exProgHTML`, `exOrtOpen`: online Google Maps, offline `MAPMARK`-Pin; `exOrteDlg`). Teil-Import gemerkt, nicht gebaut.
-  - „Über den Ort“ / „Tipps vor Ort“ (früher „Über den Ort und Tipps“ / „Orte im Detail“): `ort_info`, `ort_info_setzen`, `tipps_anlegen`, `tipp_loeschen` (gleicher Schreibweg, `kiInfo`/`ki`); App `poiFix` ergänzt Position.
+  - „Über den Ort“ / „Tipps vor Ort“ (früher „Über den Ort und Tipps“ / „Orte im Detail“): `ort_info`, `ort_info_setzen` (auch `liegezeit` → `times`), `tipps_anlegen`, `tipp_loeschen` (gleicher Schreibweg, `kiInfo`/`ki`); App `poiFix` ergänzt Position.
   - Aufgaben: `aufgaben` (mit Person, Unteraufgaben, Notiz), `aufgabe_anlegen`/`aufgabe_aendern`/`aufgabe_erledigt`/`aufgabe_loeschen` – alles wie in der App.
   - Getränkekarte (am Schiff): `getraenke`, `getraenke_setzen` (`ersetzen`, `paketpreis`→`pp`), `getraenke_loeschen`, `getraenkepaket_setzen` (`paket {name, preis}`); App `kiDrinkUndo`, `drinkSave`, Listener auf `ships/<id>`.
     Paketname nie fest im Code: Legende `drkLegend`, Schild `pk`/`ppOf` (altes `m3` = Paketpreis).

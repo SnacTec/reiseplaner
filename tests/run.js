@@ -592,6 +592,16 @@ test('paket c: Unterkunft bleibt beim Umnummerieren, KI-Protokoll wandert mit, S
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('liegezeit von Claude: Rückgängig stellt sie wieder her; ältere Protokolle ohne Liegezeit lassen sie stehen', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  const r = await p.evaluate(async () => { window.confirm = () => true; const q = byDay(2), old = q.times; q.times = '07:00–16:30 oder 18:00'; q.ort = 'Neu';
+    kiUndo({ id: 'k1', col: 'portinfo', doc: '2', before: { times: old }, after: { times: q.times } }); await new Promise(r => setTimeout(r, 200)); const a = q.times;
+    q.times = '09:00–17:00'; kiUndo({ id: 'k2', col: 'portinfo', doc: '2', before: { ort: 'Alt' }, after: { ort: 'Neu' } }); await new Promise(r => setTimeout(r, 200));
+    return { old, a, b: q.times, ort: q.ort }; });
+  ok(r.a === r.old, 'Liegezeit nicht zurück: ' + JSON.stringify(r)); ok(r.b === '09:00–17:00' && r.ort === 'Alt', 'altes Protokoll: ' + JSON.stringify(r));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

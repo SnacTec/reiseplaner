@@ -596,6 +596,12 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const L = docs('kilog').filter(x => x.col === 'portinfo').pop(); assert.equal(L.doc, '2'); assert.deepEqual(L.before.tips, p0.tips); assert.deepEqual(L.after.tips, p1.tips);
     const j1 = JSON.parse(S.D.get('trips/' + id).json); assert.deepEqual(j1.ports.filter(p => p.day !== 2), j0.ports.filter(p => p.day !== 2));
     assert.match((await W(WT.access_token, 'ort_info_setzen', { tag: 2, ort: 'Neuer Text über den Ort (erfunden).' })).t, /Keine Änderung/);
+    // Liegezeit: Format geprüft und vereinheitlicht, „oder“ erlaubt, nicht an Seetagen; im Protokoll
+    const lz = await W(WT.access_token, 'ort_info_setzen', { tag: 2, liegezeit: '7:00 - 16:30 oder 18:00' }); assert.ok(!lz.err, lz.t); assert.equal(portOf(2).times, '07:00–16:30 oder 18:00'); assert.match(lz.t, /Liegezeit/);
+    assert.match((await W(RT.access_token, 'ort_info', { tag: 2 })).t, /Liegezeit: 07:00–16:30 oder 18:00/);
+    assert.ok((await W(WT.access_token, 'ort_info_setzen', { tag: 2, liegezeit: '25:00–16:00' })).err, 'ungültige Uhrzeit');
+    assert.ok((await W(WT.access_token, 'ort_info_setzen', { tag: 3, liegezeit: '08:00–16:00' })).err, 'Seetag');
+    assert.ok(docs('kilog').some(x => x.col === 'portinfo' && x.after && x.after.times === '07:00–16:30 oder 18:00'), 'Protokoll');
     assert.ok(!(await W(WT.access_token, 'ort_info_setzen', { tag: 3, kurztext: 'Seetag mit Pool (erfunden).' })).err, 'Seetag-Kurztext'); assert.equal(portOf(3).text, 'Seetag mit Pool (erfunden).');
     assert.ok((await W(WT.access_token, 'ort_info_setzen', { tag: 2 })).err, 'ohne Angabe');
     assert.ok((await (await rpc(RT.access_token, 'tools/call', { name: 'ort_info_setzen', arguments: { tag: 2, ort: 'x' } })).json()).error, 'Lese-Token');
@@ -637,6 +643,7 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     assert.equal(docs('planitems').find(t => t.n === 'Lange Notiz').note, n);
     await W(WT.access_token, 'aufgabe_anlegen', { text: 'Zu lang', notiz: 'y'.repeat(1500) }); assert.equal(docs('tasks').find(t => t.text === 'Zu lang').note.length, 1000);
   });
+  { clock += 3700e3; const rf = async t => (await tokenReq({ grant_type: 'refresh_token', refresh_token: t.refresh_token })).json(); RT = await rf(RT); WT = await rf(WT); }   // neues Stundenfenster (Liegezeit-Tests)
   await test('aufgaben: ändern (Text, Notiz, Termin, Person, Liste, Unteraufgaben), erledigt/offen, löschen, alles im Protokoll', async () => {
     S.D.set('trips/' + id + '/lists/l2', { name: 'Vor Ort', ord: 1 });
     const c = await W(WT.access_token, 'aufgabe_anlegen', { text: 'eSIM kaufen', liste: 'Packliste', person: 'anna', unteraufgaben: ['Anbieter wählen', 'Installieren'] }); assert.ok(!c.err, c.t);

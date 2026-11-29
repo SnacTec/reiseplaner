@@ -296,14 +296,20 @@ function exWriter(W) {
       S1('curNote', 200, a.waehrung_hinweis);
       S1('ort', 800, a.ort); S1('walk', 200, a.zu_fuss); S1('verdikt', 400, a.selbst_oder_ausflug); S1('rec', 400, a.empfehlung); S1('text', 300, a.kurztext);
       LI('tips', 12, 300, a.auf_eigene_faust); LI('tr', 8, 300, a.anreise);
+      // Liegezeit/Aufenthalt „HH:MM–HH:MM“, optional „oder HH:MM“ (zweite mögliche Abfahrt); nur an Hafen-/Ortstagen, nicht leerbar
+      if (a.liegezeit != null) { const m = /^\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})(?:\s*oder\s*(\d{1,2}):(\d{2}))?\s*$/.exec(String(a.liegezeit));
+        const ok2 = (h, mi) => +h < 24 && +mi < 60, pad = (h, mi) => String(+h).padStart(2, '0') + ':' + mi;
+        if (!m || !ok2(m[1], m[2]) || !ok2(m[3], m[4]) || (m[5] && !ok2(m[5], m[6]))) fail('Liegezeit bitte als „HH:MM–HH:MM“, optional mit „oder HH:MM“, z. B. „08:00–16:30 oder 18:00“.');
+        if (p.kind !== 'port') fail(`Tag ${p.day} ist kein ${X.cruise ? 'Hafen' : 'Orts'}tag (Seetag, Start oder Ende) – eine Liegezeit gibt es nur an solchen Tagen.`);
+        f.times = pad(m[1], m[2]) + '–' + pad(m[3], m[4]) + (m[5] ? ' oder ' + pad(m[5], m[6]) : ''); }
       if (!Object.keys(f).length) fail('Keine Angabe zum Ändern.');
-      const K = ['cur', 'curNote', 'ort', 'walk', 'verdikt', 'rec', 'text', 'tips', 'tr'], pick = o => { const x = {}; K.forEach(k => { if (o[k] != null && !(Array.isArray(o[k]) && !o[k].length) && o[k] !== '') x[k] = o[k]; }); return x; };
+      const K = ['times', 'cur', 'curNote', 'ort', 'walk', 'verdikt', 'rec', 'text', 'tips', 'tr'], pick = o => { const x = {}; K.forEach(k => { if (o[k] != null && !(Array.isArray(o[k]) && !o[k].length) && o[k] !== '') x[k] = o[k]; }); return x; };
       let txt = '';
       const r = await mutate(p.day, (port, T) => {
         const before = pick(port); Object.entries(f).forEach(([k, x]) => { if (x === '' || (Array.isArray(x) && !x.length)) delete port[k]; else port[k] = x; });
         const after = pick(port); if (JSON.stringify(before) === JSON.stringify(after)) return { skip: true };
         port.kiInfo = { uid, at: now };
-        txt = `„Über den Ort“ an Tag ${p.day} (${p.name}) geändert: ${Object.keys(f).map(k => ({ cur: 'Währung', curNote: 'Bezahl-Hinweis', ort: 'Der Ort', walk: 'Zu Fuß', verdikt: 'Selbst oder Ausflug', rec: 'Empfehlung', text: 'Kurztext', tips: 'Auf eigene Faust', tr: 'Anreise' })[k]).join(', ')}`;
+        txt = `„Über den Ort“ an Tag ${p.day} (${p.name}) geändert: ${Object.keys(f).map(k => ({ times: 'Liegezeit', cur: 'Währung', curNote: 'Bezahl-Hinweis', ort: 'Der Ort', walk: 'Zu Fuß', verdikt: 'Selbst oder Ausflug', rec: 'Empfehlung', text: 'Kurztext', tips: 'Auf eigene Faust', tr: 'Anreise' })[k]).join(', ')}`;
         const [lk, ld] = logDoc('ort_info_setzen', String(p.day), before, after, txt, 'portinfo'); T.set(lk, ld);
       });
       if (r.e) fail(r.e); if (r.skip) return 'Keine Änderung nötig – die Angaben sind schon so.';

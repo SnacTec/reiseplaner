@@ -147,6 +147,7 @@ function tipps(v, X, a) {
 function ortInfo(v, X, a) {
   const p = pickDay(v, X, a || {}); if (!p) return HEAD + noDay(v, a);
   const L = [`Über den Ort · Tag ${p.day} · ${fmtDate(p.date)} · ${clean(p.name, 60)}${p.kiInfo ? ' (von Claude ergänzt)' : ''}:`];
+  if (p.kind === 'port' && p.times) L.push((X.cruise ? 'Liegezeit: ' : 'Aufenthalt: ') + clean(p.times, 60));
   const cu = RPDP.curOf(p); if (cu && (cu.c || cu.h)) L.push('Währung: ' + (cu.c ? clean(cu.n, 40) + (cu.n !== cu.c ? ' (' + cu.c + ')' : '') + (cu.auto ? ' – aus dem Land' : '') : 'unbekannt') + (cu.h ? ' · Hinweis: ' + clean(cu.h, 200) : ''));
   if (p.text) L.push('Kurztext: ' + clean(p.text, 300)); if (p.ort) L.push('Der Ort: ' + clean(p.ort, 800)); if (p.walk) L.push('Zu Fuß möglich? ' + clean(p.walk, 200));
   if (p.verdikt) L.push('Selbst oder Ausflug? ' + clean(p.verdikt, 400)); if (p.rec) L.push('Empfehlung: ' + clean(p.rec, 400));
@@ -272,8 +273,9 @@ function WRITE_TOOLS() {
         hinweis: S('Hinweise, z. B. „Badesachen mitnehmen“ (max. 800 Zeichen)', { maxLength: 1600 }), empfohlen: { type: 'boolean' }, ausverkauft: { type: 'boolean' },
         orte: { type: 'array', minItems: 0, maxItems: 8, description: 'Orte, die der Ausflug besucht (z. B. „Leuchtturm Punta X“), als Suchtext – der Server sucht sie nahe dem Hafen; nie Koordinaten angeben. Ersetzt die bisherige Liste, [] = keine Orte.', items: { type: 'string', minLength: 3, maxLength: 100 } } } } } },
       ['tag', 'ausfluege'], (v, X, a, w) => exWriter(w).ausfluege_anlegen(a), { destructiveHint: true, idempotentHint: true }),
-    W('ort_info_setzen', 'Über den Ort ändern', 'Ändert den Bereich „Über den Ort“ eines Tages (auch Währung und Bezahl-Hinweis). Nur angegebene Felder werden geändert; leerer Text bzw. leere Liste entfernt das Feld. Vorher ort_info lesen. Eigene Formulierungen, nichts erfinden.',
-      { tag: I('Reisetag', 1, 400), kurztext: S('Kurzer Text (max. 300 Zeichen), v. a. für Seetage, Start und Ende', { maxLength: 600 }), ort: S('1–5 Sätze über den Ort (max. 800 Zeichen)', { maxLength: 1600 }),
+    W('ort_info_setzen', 'Über den Ort ändern', 'Ändert den Bereich „Über den Ort“ eines Tages (auch Liegezeit, Währung und Bezahl-Hinweis). Nur angegebene Felder werden geändert; leerer Text bzw. leere Liste entfernt das Feld. Vorher ort_info lesen. Eigene Formulierungen, nichts erfinden.',
+      { tag: I('Reisetag', 1, 400), liegezeit: S('Liegezeit (Kreuzfahrt) bzw. Aufenthalt an einem Hafen-/Ortstag: „HH:MM–HH:MM“, optional „oder HH:MM“ für eine zweite mögliche Abfahrt, z. B. „08:00–16:30 oder 18:00“. Nur nach Angabe des Nutzers oder aus dem Tagesprogramm.', { maxLength: 40 }),
+        kurztext: S('Kurzer Text (max. 300 Zeichen), v. a. für Seetage, Start und Ende', { maxLength: 600 }), ort: S('1–5 Sätze über den Ort (max. 800 Zeichen)', { maxLength: 1600 }),
         zu_fuss: S('Zu Fuß möglich?, z. B. „Ja, Altstadt 15 Min“ (max. 200)', { maxLength: 400 }), selbst_oder_ausflug: S('Selbst oder Ausflug? – kurze Einschätzung (max. 400)', { maxLength: 800 }),
         empfehlung: S('Empfehlung in einem Satz (max. 400)', { maxLength: 800 }),
         waehrung: S('Währung als ISO-Code (z. B. „USD“), nur wenn sie vom Land abweicht; leer = wieder automatisch aus dem Land', { maxLength: 3 }),
