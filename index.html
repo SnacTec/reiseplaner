@@ -122,8 +122,6 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax
 .rd1{fill:none;stroke:#ffd27a;stroke-width:2.8;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
 .plc circle{fill:#6b5a36;stroke:#fff;stroke-width:1;vector-effect:non-scaling-stroke;r:calc(3.4px*var(--u,1))}
 .plc text{font:italic 600 calc(12px*var(--u,1)) Inter,sans-serif;font-size:calc(12px*var(--u,1));fill:#4a3d22;paint-order:stroke;stroke:#fff;stroke-width:calc(3px*var(--u,1));stroke-linejoin:round}
-.wring{fill:none;stroke:var(--route);stroke-width:1.4;stroke-dasharray:3 6;vector-effect:non-scaling-stroke;opacity:.75}
-.wringl{font:700 11px Inter,sans-serif;font-size:calc(11px*var(--u,1));fill:var(--route);paint-order:stroke;stroke:#fff;stroke-width:calc(3px*var(--u,1))}
 #mapwrap .note{display:none}
 #mbar{display:none}
 .card .badge{cursor:pointer}
@@ -282,7 +280,8 @@ html[data-nye] .urb{fill:#6d6a8f;opacity:.45}
 .mk .lb{font:600 12px var(--body);fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
 .mk.dim{opacity:.18}
 .route{fill:none;stroke:var(--route);stroke-width:2.2;stroke-dasharray:7 6;opacity:.8;vector-effect:non-scaling-stroke}
-#map.deep .route,#map.deep .wring,#map.deep .reef{stroke-dasharray:none}
+#map.deep .route,#map.deep .reef{stroke-dasharray:none}
+#map.deep .land{stroke:none}#map.deep.tiles .land,#map.deep.tiles #detg,#map.deep.tiles #lblg{display:none}
 aside{min-height:0;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:16px max(16px,env(safe-area-inset-right,0px)) 40px 16px;scroll-behavior:smooth}
 aside h2{font-size:22px;font-weight:700;letter-spacing:-.01em}
 aside h3{font-size:14px;font-weight:700;margin:16px 0 6px}

@@ -988,7 +988,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='29.11. · R129';
+const APP_VER='29.11. · R130';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1407,7 +1407,10 @@ function renderDays(){
 
 /* ---------- map engine ---------- */
 const svg=$('#map'),wrap=$('#mapwrap');
-const MINZ=1800;let hiddenDraw=false,mapKey='ov',M=null,vb={x:0,y:0,w:1,h:1},cw=1,ch=1,mks=[];
+const MINZ=1800;
+/* kleinste Ausschnittbreite: Straßenebene (Kachelstufe 17) – tiefer zeigt die Karte nichts Neues mehr */
+const minW=()=>Math.max(M.W/MINZ,M.k*2*Math.PI*cw/(256*2**17));
+let hiddenDraw=false,mapKey='ov',M=null,vb={x:0,y:0,w:1,h:1},cw=1,ch=1,mks=[];
 function home(){
   const {W,H}=M;const a=cw/ch;
   if(M.focus){const f=M.focus;const w=Math.max(f.w,f.h*a),h=w/a;vb={x:f.cx-w/2,y:f.cy-h/2,w,h};return}
@@ -1415,7 +1418,7 @@ function home(){
   vb={x:W/2-w/2,y:H/2-h/2,w,h};
 }
 function clamp(){
-  const {W,H}=M;vb.w=Math.max(W/MINZ,Math.min(vb.w,W*2));vb.h=vb.w*ch/cw;
+  const {W,H}=M;vb.w=Math.max(minW(),Math.min(vb.w,W*2));vb.h=vb.w*ch/cw;
   vb.x=Math.max(-W/2,Math.min(vb.x,W*1.5-vb.w));vb.y=Math.max(-H/2,Math.min(vb.y,H*1.5-vb.h));
 }
 const mpu=y=>{const m=(M.ty-y)/M.k,ph=2*Math.atan(Math.exp(m))-Math.PI/2;return 6371008*Math.cos(ph)/M.k};
@@ -1425,7 +1428,7 @@ function scaleBar(){let e=document.getElementById('scbar');const mc=document.que
   e.style.display='flex';e.innerHTML='<span class="n">N ↑</span><span class="bar" style="width:'+Math.round(L/mpx)+'px"></span><span>'+(L>=1000?L/1000+' km':L+' m')+'</span>'}
 /* Gestrichelte Linien (Route, Ringe, Riffe) haben Striche in Bildschirm-Pixeln: bei starker Vergrößerung wären es
    Hunderttausende Striche über die ganze Route – das brachte den Browser zum Absturz (Speicher). Ab da durchgezogen (deep). */
-function applyVB(){clamp();svg.style.setProperty('--u',vb.w/cw);svg.classList.toggle('deep',!!M&&M.W/vb.w>40);svg.querySelectorAll('.wringl').forEach(e=>{e.style.display=(+e.dataset.r)/(vb.w/cw)<50?'none':''});svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);updateDetail();layout();scaleBar();tilesUpdate();if(window.__osmReady)osmSched()}
+function applyVB(){clamp();svg.style.setProperty('--u',vb.w/cw);svg.classList.toggle('deep',!!M&&M.W/vb.w>40);routeClip();svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);updateDetail();layout();scaleBar();tilesUpdate();if(window.__osmReady)osmSched()}
 function measure(){const r=wrap.getBoundingClientRect();cw=Math.max(200,r.width);ch=Math.max(160,r.height)}
 const cv=document.createElement('canvas').getContext('2d');
 const tw=(s,f)=>{cv.font=f;return cv.measureText(s).width};
@@ -1952,7 +1955,7 @@ function osmPopRender(){
   osmLoadAll();
 })();
 function flyTo(x,y,zoom){
-  const start={...vb};const end={w:Math.max(M.W/MINZ,Math.min(start.w,M.W/zoom))};end.h=end.w*ch/cw;end.x=x-end.w/2;end.y=y-end.h/2;
+  const start={...vb};const end={w:Math.max(minW(),Math.min(start.w,M.W/zoom))};end.h=end.w*ch/cw;end.x=x-end.w/2;end.y=y-end.h/2;
   const t0=performance.now(),dur=matchMedia('(prefers-reduced-motion:reduce)').matches?0:450;
   const step=t=>{const k=dur?Math.min(1,(t-t0)/dur):1,e=1-Math.pow(1-k,3);
     vb={x:start.x+(end.x-start.x)*e,y:start.y+(end.y-start.y)*e,w:start.w+(end.w-start.w)*e,h:start.h+(end.h-start.h)*e};applyVB();if(k<1)requestAnimationFrame(step)};
@@ -1977,7 +1980,7 @@ const up=e=>{ptrs.delete(e.pointerId);if(!ptrs.size)wrap.classList.remove('drag'
 wrap.addEventListener('pointerup',up);wrap.addEventListener('pointercancel',up);
 function zoomAt(cx,cy,f){
   const r=wrap.getBoundingClientRect();const fx=(cx-r.left)/cw,fy=(cy-r.top)/ch;
-  const nw=Math.max(M.W/MINZ,Math.min(vb.w*f,M.W*2));const k=nw/vb.w;
+  const nw=Math.max(minW(),Math.min(vb.w*f,M.W*2));const k=nw/vb.w;
   vb.x+=(vb.w-nw)*fx;vb.y+=(vb.h-nw*ch/cw)*fy;vb.w=nw;applyVB();
 }
 wrap.addEventListener('wheel',e=>{hideTip();e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0016))},{passive:false});
@@ -1993,6 +1996,16 @@ function groups(){
 /* Routenform nach Veranstalter-Karte: Koordinaten im Screenshot-Raster, je Etappe per Ähnlichkeitstransformation auf unsere Häfen gelegt */
 /* Route auf der Karte. Reisedaten: route = { legs:[{a:Tag, b:Tag, c:[[lat,lon],…] (Bézier: je 3 Punkte ein Bogen) | p:[[lat,lon],…] (Linie, z. B. Straße)}],
    sea:{Tag:[lat,lon]} }. Fehlt ein Abschnitt, verbindet die App automatisch: Schiff = sanfter Bogen, sonst gerade Linie. */
+/* Ab starker Vergrößerung wäre die Route Hunderttausende Pixel lang (die ganze Strecke, auch weit außerhalb des Bildes).
+   Dann nur das Stück im sichtbaren Ausschnitt (mit Rand) zeichnen: einmal in Punkte zerlegen, dann je Ausschnitt zuschneiden. */
+function routeClip(){const e=svg.querySelector('#rtg .rtmain');if(!e)return;
+  if(!svg.classList.contains('deep')){if(e.dataset.full){e.setAttribute('d',e.dataset.full);delete e.dataset.full}return}
+  if(!e.dataset.full){e.dataset.full=e.getAttribute('d');try{const L=e.getTotalLength(),n=Math.min(8000,Math.max(200,Math.ceil(L/0.5)));e._pts=[];for(let i=0;i<=n;i++){const q=e.getPointAtLength(L*i/n);e._pts.push([q.x,q.y])}}catch(x){e._pts=[]}}
+  const P=e._pts||[],m=Math.max(vb.w,vb.h),x0=vb.x-m,y0=vb.y-m,x1=vb.x+vb.w+m,y1=vb.y+vb.h+m;let d='',on=false;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
+    const vis=!(Math.max(a[0],b[0])<x0||Math.min(a[0],b[0])>x1||Math.max(a[1],b[1])<y0||Math.min(a[1],b[1])>y1);
+    if(vis){if(!on)d+='M'+a[0].toFixed(3)+' '+a[1].toFixed(3);d+='L'+b[0].toFixed(3)+' '+b[1].toFixed(3);on=true}else on=false}
+  e.setAttribute('d',d||'M0 0')}
 function routeGeo(){
   const R=D.route&&D.route.legs?D.route:{legs:[]};
   const S=D.ports.filter(p=>p.kind!=='sea'&&p.ox!=null),ship=TRIP.kind==='kreuzfahrt'||!!TRIP.ship,xy=q=>llxy(q[0],q[1]).map(v=>v.toFixed(1)).join(',');
@@ -2031,7 +2044,6 @@ function drawMain(p,keep){
   mapPins(items);
   if(pm(p)){
     if(!p.ompp){const q=D.ports.find(q=>q.ompp&&q.name===p.name)||D.ports.find(q=>q.ompp);if(q)p.ompp=q.ompp}
-    drawRings(p);
     items.push({x:p.ox,y:p.oy,kind:'port',lvl:'det',pday:p.day,color:cssv('--port'),txt:'',label:p.name+(CRUISE?' (Hafen)':''),prio:10,aria:(CRUISE?'Hafen ':'Ort ')+p.name,onClick:()=>{mapFull(false);setTab('ov');flyTo(p.ox,p.oy,M.W*p.ompp/1500)}});
     if(!keep){const PO=p.pois||[],near=PO.filter(q=>q.km!=null&&q.km<=4).sort((u,v)=>u.km-v.km);const use=(near.length>=3?near:PO.slice().sort((u,v)=>u.km-v.km).slice(0,3)).map(q=>[q.ox,q.oy]);
       (plan[p.day]||[]).forEach(s=>{if(s.x&&s.lat!=null)use.push(llxy(s.lat,s.lon))});
@@ -2044,8 +2056,6 @@ function drawMain(p,keep){
   applyVB();
 }
 const cssPort=p=>p.kind==='port'?cssv('--port'):cssv('--accent');
-function drawRings(p){const g=svg.querySelector('#ringg');if(!g||!p.ompp)return;
-  [[5,400],[10,800],[20,1600]].forEach(([mn,m])=>{const r=m/p.ompp;el('circle',{class:'wring',cx:p.ox,cy:p.oy,r},g);const t=el('text',{class:'wringl','data-r':r,x:p.ox,y:p.oy-r-4,'text-anchor':'middle'},g);t.textContent=mn+' Min. zu Fuß'})}
 function drawPort(p,keep){drawMain(p,keep)}
 /* Tipps aller Häfen und unsere Orte (★) aller Tage – unabhängig vom gewählten Tag */
 function mapPins(items){

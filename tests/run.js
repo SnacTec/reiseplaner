@@ -602,13 +602,16 @@ test('liegezeit von Claude: Rückgängig stellt sie wieder her; ältere Protokol
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
-test('karte: ganz nah hineinzoomen in der Übersichtskarte ohne Absturz (gestrichelte Linien ab starker Vergrößerung durchgezogen)', async ({ browser, base }) => {
+test('karte: ganz nah hineinzoomen ohne Absturz (bis Straßenebene, Route nur im Ausschnitt, Linien durchgezogen, Küste ohne Strich)', async ({ browser, base }) => {
   const c = await H.context(browser, { viewport: { width: 1400, height: 900 } }), p = await H.open(c, base, H.trip('kreuzfahrt'), '#karte');
   await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => /Übersichtskarte/.test(b.textContent)); if (b) b.click(); }); await p.waitForTimeout(800);
   const r0 = await p.evaluate(() => svg.classList.contains('deep'));
   await p.mouse.move(700, 450); for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(40); }
-  const r = await p.evaluate(() => ({ deep: svg.classList.contains('deep'), dash: getComputedStyle(svg.querySelector('.route') || svg).strokeDasharray, z: M.W / vb.w }));
-  ok(!r0 && r.deep && r.dash === 'none' && r.z > 1000, 'tief gezoomt: ' + JSON.stringify(r));
+  const r = await p.evaluate(() => { const e = svg.querySelector('#rtg .rtmain'); return { deep: svg.classList.contains('deep'), dash: getComputedStyle(e).strokeDasharray, atMin: Math.abs(vb.w - minW()) < 1e-6, clip: !!e.dataset.full, coast: getComputedStyle(svg.querySelector('.land')).stroke }; });
+  ok(!r0 && r.deep && r.dash === 'none' && r.atMin && r.clip && r.coast === 'none', 'tief gezoomt: ' + JSON.stringify(r));
+  for (let i = 0; i < 40; i++) { await p.mouse.wheel(0, 300); await p.waitForTimeout(20); }
+  const b = await p.evaluate(() => { const e = svg.querySelector('#rtg .rtmain'); return { deep: svg.classList.contains('deep'), clip: !!e.dataset.full }; });
+  ok(!b.deep && !b.clip, 'herausgezoomt wieder ganze Route: ' + JSON.stringify(b));
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
