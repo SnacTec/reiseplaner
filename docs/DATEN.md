@@ -142,6 +142,10 @@ Fragen-Kennungen `k` kommen aus dem Inhalt (eigene Fragen: Frage + Antwort, Land
   Stand `rp-<trip>-planbase` erkannt und hochgeladen. Abendessen feldgenau (skip per arrayUnion/arrayRemove, ov je Tag).
 - **Uploads:** Warteschlange in IndexedDB `rp-up`; Datei ist sofort lokal nutzbar (`pending:1`), Upload im Hintergrund.
 - **Sync-Anzeige:** Symbol im Kopf nur bei „wird übertragen“/„offline“ (`#syncb`), sonst Status unten im Menü.
+- Stationen bearbeiten (`dayRemap`): Unterkünfte behalten ihre verbliebenen Nächte (`stayRemap`), das KI-Protokoll wird
+  mitnummeriert (`kiLogRemap`; Einträge zu gelöschten Tagen: `gone`). Der Editor bestimmt die Zeitzone geänderter Stationen neu.
+- Sicherungen im gemeinsamen Bereich `backups` enthalten keine privaten Listen (`backupObj(true)`); beim Zurückspielen werden
+  fremde private Listen nie angelegt, eigene nur angefasst, wenn die Sicherung sie enthält.
 - Tests ohne Firebase: `tests/run.js` „abgleich: …“ mit Aufzeichner statt Firestore (welche Schreibvorgänge gesendet würden).
 
 ## Orte suchen / aus Google Maps teilen

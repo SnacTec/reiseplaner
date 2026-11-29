@@ -1192,7 +1192,12 @@ html[data-xmas] .hb.on{color:#14532d}
   firebase.initializeApp(cfg);
   // App Check: weist bei jeder Anfrage nach, dass sie aus dieser App kommt (unsichtbar, siehe docs/APP-CHECK.md)
   window.__AC={on:false,err:''};if(window.APPCHECK_SITE_KEY){try{if(!firebase.appCheck)throw new Error('Modul nicht geladen');const ac=firebase.appCheck();ac.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(window.APPCHECK_SITE_KEY),true);window.__AC={on:true,ac,err:''}}catch(e){window.__AC={on:false,err:String(e&&e.message||e)}}}
+  // Start ohne Netz: das reCAPTCHA-Skript fehlt dann, und das SDK lädt es nicht nach – bei abgelaufenem Token hingen Firestore/Storage
+  // bis zum Neustart. Wieder online und Skript fehlt → App bittet um Neu laden (app.js: rp-ac-stale)
+  if(window.__AC.on)addEventListener('online',()=>setTimeout(()=>{if(!(window.grecaptcha&&window.grecaptcha.enterprise)){window.__AC.stale=1;dispatchEvent(new CustomEvent('rp-ac-stale'))}},4000));
   const auth=firebase.auth(),db=firebase.firestore();
+  // „Verbindung reparieren“ (app.js): robustere Verbindungsart – muss vor der ersten Nutzung gesetzt werden, also hier im Lader
+  try{if(localStorage.getItem('rp-fs-lp')==='1')db.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
   const persist=db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
   // erst aus dem Gerätespeicher, sonst vom Server
   const get=async ref=>{try{const s=await ref.get({source:'cache'});if(s.exists!==false&&(!s.docs||s.docs.length))return s}catch(e){}return ref.get()};
@@ -1214,6 +1219,10 @@ html[data-xmas] .hb.on{color:#14532d}
         m.textContent='Wird hochgeladen …';await importTrip(o);m.textContent='Fertig.';location.reload()}catch(e){m.textContent='Fehler: '+(e.message||e.code||e)}}}
   // neu=true (Entwurf von Claude): nur neue Reisen, vorhandenes Schiff bleibt unverändert
   async function importTrip(o,neu){
+    // Datei-Import: eine vorhandene Reise nur nach Rückfrage ersetzen (Einträge, Aufgaben usw. bleiben, die Reisedaten werden ersetzt)
+    if(!neu){const ex=await db.collection('trips').doc(o.id).get({source:'server'}).catch(()=>null);
+      if(!ex)throw new Error('Server nicht erreichbar – Import nur mit Internet.');
+      if(ex.exists&&!confirm('Die Reise „'+((ex.data()||{}).title||o.id)+'“ gibt es schon. Ihre Reisedaten durch die Datei ersetzen?\n(Eigene Einträge, Aufgaben und Dateien bleiben.)'))throw new Error('Abgebrochen – nichts überschrieben.')}
     const tr=neu?Object.fromEntries(['title','kind','start','end','tz','region','ship','operator','arrival','vehicle','look','special','seasons'].filter(k=>k in o.trip).map(k=>[k,o.trip[k]])):o.trip;
     const t=Object.assign({},tr,{json:JSON.stringify({ports:o.data.ports,maps:o.data.maps,route:o.data.route||null,kul:o.data.kul,quiz:o.data.quiz,info:o.data.info,notes:o.data.notes}),updated:Date.now()}),ref=db.collection('trips').doc(o.id);
     // Schiff zuerst: scheitert es, ist noch keine halbe Reise angelegt
@@ -1240,10 +1249,11 @@ html[data-xmas] .hb.on{color:#14532d}
   // ohne Netz: wird im Gerät gespeichert und automatisch hochgeladen ('offline'), die Reise lässt sich sofort öffnen
   window.__createTrip=async(o,open)=>{const ref=db.collection('trips').doc(o.id),to=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('offline')),ms))]);
     if(navigator.onLine!==false){const ex=await to(ref.get({source:'server'}),6000).catch(()=>null);if(ex&&ex.exists)throw new Error('Reise-Kennung schon vergeben')}
+    {const c=await ref.get({source:'cache'}).catch(()=>null);if(c&&c.exists)throw new Error('Reise-Kennung schon vergeben')}
     const w=ref.set(Object.assign({},o.trip,{json:JSON.stringify(o.data),updated:Date.now()}));let how='ok';try{await to(w,8000)}catch(e){if(e.message!=='offline')throw e;how='offline'}
     if(open)ls('rp-trip',o.id);return how};
   // Alle Reisen für die Auswahl in den Einstellungen
-  window.__listTrips=async()=>{const q=await db.collection('trips').get();return q.docs.map(d=>{const x=d.data();return {id:d.id,title:x.title||d.id,start:x.start||'',end:x.end||'',kind:x.kind||''}}).sort((a,b)=>(b.start||'').localeCompare(a.start||''))};
+  window.__listTrips=async()=>{const q=await db.collection('trips').get();const L=q.docs.map(d=>{const x=d.data();return {id:d.id,title:x.title||d.id,start:x.start||'',end:x.end||'',kind:x.kind||''}}).sort((a,b)=>(b.start||'').localeCompare(a.start||''));L.cache=q.metadata.fromCache;return L};
   async function load(){
     // Läuft die App schon (Start aus der Kopie), wird im Hintergrund vom Server geholt
     const G=ref=>started?ref.get({source:'server'}).catch(()=>get(ref)):get(ref);
@@ -1252,6 +1262,8 @@ html[data-xmas] .hb.on{color:#14532d}
       let mine=null;try{mine=localStorage.getItem('rp-trip')}catch(e){}
       let id=mine,ts=id?await G(db.collection('trips').doc(id)).catch(()=>null):null;
       if(!ts||!ts.exists){if(started)return;const L=await window.__listTrips();
+        // leer nur aus dem Gerätespeicher = Server nicht erreicht: nicht „keine Reise“ anbieten (ein Import würde sonst eine Reise überschreiben)
+        if(!L.length&&L.cache)return fail('Der Server ist gerade nicht erreichbar. Bitte mit Internet erneut öffnen.');
         if(!L.length)return showImport();if(L.length>1)return showPick(L,mine?'Die zuletzt geöffnete Reise gibt es nicht mehr.':'');
         id=L[0].id;ls('rp-trip',id);ts=await G(db.collection('trips').doc(id))}
       // Schiff (Deckplan, Getränkekarte) ist ein eigenes Dokument und kann sich ändern, ohne dass sich die Reise ändert

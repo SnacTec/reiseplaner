@@ -27,10 +27,14 @@
   const durTxt = m => { m = Math.round(m); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' Std.' };
   const tzTxt = o => 'UTC' + (o < 0 ? '−' : '+') + Math.abs(o);
   /* Zeitzonen (IANA) für An-/Abreise: Versatz zu UTC an Datum/Uhrzeit, mit Sommerzeit */
-  const tzOffAt = (z, date, time) => { try { const v = new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts(new Date(date + 'T' + (time || '12:00') + ':00Z')).find(x => x.type === 'timeZoneName').value;
+  // Versatz (Stunden) zu einem Zeitpunkt (ms)
+  const offMs = (z, ms) => { try { const v = new Intl.DateTimeFormat('en-US', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts(new Date(ms)).find(x => x.type === 'timeZoneName').value;
     const m = /GMT([+-]\d+)(?::(\d+))?/.exec(v); return m ? +m[1] + (m[2] ? Math.sign(+m[1] || 1) * m[2] / 60 : 0) : 0 } catch (e) { return 0 } };
+  // Versatz zu einer Ortszeit (Datum + Uhrzeit vor Ort): zweimal rechnen, damit es auch am Tag der Zeitumstellung stimmt
+  const tzOffAt = (z, date, time) => { const [y, mo, d] = date.split('-').map(Number), [h, mi] = (time || '12:00').split(':').map(Number), L = Date.UTC(y, mo - 1, d, h, mi);
+    const o = offMs(z, L); return offMs(z, L - o * 36e5) };
   const utcOf = (date, time, z) => { const [y, mo, d] = date.split('-').map(Number), [h, mi] = (time || '12:00').split(':').map(Number); return Date.UTC(y, mo - 1, d, h, mi) - tzOffAt(z, date, time) * 36e5 };
-  const localOf = (ms, z) => { const off = tzOffAt(z, new Date(ms).toISOString().slice(0, 10), new Date(ms).toISOString().slice(11, 16)); const d = new Date(ms + off * 36e5).toISOString(); return { d: d.slice(0, 10), t: d.slice(11, 16) } };
+  const localOf = (ms, z) => { const off = offMs(z, ms); const d = new Date(ms + off * 36e5).toISOString(); return { d: d.slice(0, 10), t: d.slice(11, 16) } };
   /* Deutschland am Datum: Winterzeit +1, Sommerzeit +2 */
   const deOff = d => { try { const v = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName: 'shortOffset' }).formatToParts(new Date(d + 'T12:00:00Z')).find(x => x.type === 'timeZoneName').value; const m = /GMT([+-]\d+)/.exec(v); return m ? +m[1] : 1 } catch (e) { return 1 } };
   /* An-/Abreise zusammenfassen: Dauer, Umstiege, Zeitumstellung, Ankunft in Heimatzeit */

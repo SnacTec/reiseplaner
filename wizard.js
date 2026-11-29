@@ -164,7 +164,9 @@
     const lands = {}; P.forEach(p => { if (p.land) lands[p.land] = (lands[p.land] || 0) + 1; });
     const region = Object.keys(lands).sort((a, b) => lands[b] - lands[a])[0] || '';
     const slug = (W.title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'reise') + '-' + W.start.slice(0, 4);
-    let id = slug; try { const ex = new Set((await Promise.race([window.__listTrips(), new Promise((_, no) => setTimeout(() => no(0), 5000))])).map(t => t.id)); let n = 2; while (ex.has(id)) id = slug + '-' + n++; } catch (e) {}
+    let id = slug; try { const TL = await Promise.race([window.__listTrips(), new Promise((_, no) => setTimeout(() => no(0), 5000))]); if (TL.cache) throw 0; const ex = new Set(TL.map(t => t.id)); let n = 2; while (ex.has(id)) id = slug + '-' + n++; }
+    // Liste nicht abrufbar (kein/zähes Netz): Kennung mit Zufallsteil, damit nie eine vorhandene Reise gleichen Titels überschrieben wird
+    catch (e) { id = slug + '-' + Math.random().toString(36).slice(2, 6); }
     const trip = { title: W.title, kind: W.kind, start: W.start, end: W.end, ship: null, tz: P[0].tz, region, arrival: W.arrival || 'plane', vehicle: W.vehicle || defVeh(W.kind) };
     if (cruise() && W.operator) trip.operator = W.operator;
     return { format: 'reiseplaner-trip-1', id, trip, data: { ports: P, maps: {}, kul: { L: {}, P: {} }, quiz: [], info: {}, notes: [] } };

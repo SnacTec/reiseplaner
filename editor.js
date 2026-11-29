@@ -17,7 +17,7 @@
   async function open() {
     try { const { j, t } = await tripLoadJson(); J = j; const ports = clone(j.ports || []);
       ports.forEach(p => { if (!p.sid) p.sid = 's' + p.day; if (p.kind !== 'sea' && !p.pois) p.pois = []; (p.pois || []).forEach((q, i) => { if (!q.id) q.id = 't' + p.day + '_' + i; }); });
-      ORIG = ports.map(p => ({ sid: p.sid, day: p.day, lat: p.lat, lon: p.lon }));
+      ORIG = ports.map(p => ({ sid: p.sid, day: p.day, lat: p.lat, lon: p.lon, date: p.date }));
       E = { t: { title: t.title || '', kind: t.kind || '', start: t.start || ports[0].date, operator: t.operator || '', arrival: t.arrival || 'plane', vehicle: t.vehicle || '', ship: t.ship || null }, ports };
       dirty = false; dlgReturn = null; main();
     } catch (e) { infoToast('Reise konnte nicht geladen werden: ' + (e.message || e.code || e), 'OK', () => {}); }
@@ -196,9 +196,16 @@
     const M = {}; ORIG.forEach(o => { const j = P.findIndex(p => p.sid === o.sid); M[o.day] = j >= 0 ? j + 1 : null; });
     const gone = ORIG.filter(o => !M[o.day]), moved = ORIG.filter(o => M[o.day] && M[o.day] !== o.day).length;
     const lost = gone.reduce((a, o) => a + ((plan[o.day] || []).length) + Object.keys(picks).filter(k => picks[k] && k.split(':')[0] == o.day).length, 0);
-    if (gone.length || moved) { const msg = [moved ? moved + ' Station(en) verschoben – eure Einträge wandern mit.' : '', gone.length ? gone.length + ' Station(en) gelöscht' + (lost ? ' – dabei gehen ' + lost + ' Einträge/Ausflüge verloren.' : '.') : ''].filter(Boolean).join('\n');
+    const stLost = (typeof STAYS !== 'undefined' ? STAYS : []).filter(s => !stayRemap(s, M));
+    if (gone.length || moved) { const msg = [moved ? moved + ' Station(en) verschoben – eure Einträge wandern mit.' : '', gone.length ? gone.length + ' Station(en) gelöscht' + (lost ? ' – dabei gehen ' + lost + ' Einträge/Ausflüge verloren.' : '.') : '',
+      stLost.length ? 'Unterkunft entfällt: ' + stLost.map(s => s.n || 'ohne Namen').join(', ') + '.' : ''].filter(Boolean).join('\n');
       if (!confirm(msg + '\n\nSpeichern?')) return; }
     const m = $('#edm'), b = $('#edsave'); if (b) b.disabled = true; if (m) { m.className = 'src'; m.textContent = 'Wird gespeichert …'; }
+    // Zeitzone je Station (Versatz am Datum): neu bei geändertem Ort/Datum oder wenn sie fehlt; Seetage übernehmen den Tag davor
+    try { let last = null; for (const p of P) { const o = ORIG.find(x => x.sid === p.sid);
+        if (p.lat != null && (!o || o.lat !== p.lat || o.lon !== p.lon || o.date !== p.date || p.tz == null)) { const z = await tzAt(p.lat, p.lon, p.date); if (z != null && isFinite(z)) p.tz = z; }
+        else if (p.lat == null && p.kind === 'sea' && last != null && (!o || o.date !== p.date || p.tz == null)) p.tz = last;
+        if (p.tz != null) last = p.tz; } } catch (e) {}
     // Kartenpositionen: mit eigener Karte neu berechnen, sonst erzeugt die App sie beim Laden
     const own = J && J.maps && J.maps.ov;
     P.forEach(p => { if (p.lat == null) { delete p.ox; delete p.oy; return; }
@@ -212,7 +219,7 @@
           j.route.legs = j.route.legs.map(L => ({ ...L, a: M[L.a], b: M[L.b] })).filter(L => L.a && L.b && st.indexOf(L.b) === st.indexOf(L.a) + 1);
           const sea = {}; Object.entries(j.route.sea || {}).forEach(([d, v]) => { if (M[d]) sea[M[d]] = v; }); j.route.sea = sea; }
         Object.assign(u, { title: E.t.title || TRIP.title, kind: E.t.kind, start: E.t.start, end: addD(E.t.start, n - 1), arrival: E.t.arrival, vehicle: E.t.vehicle || null });
-        if (E.t.operator) u.operator = E.t.operator; });
+        u.operator = E.t.operator || null; });   // leer = Veranstalter entfernt
     } catch (e) { if (b) b.disabled = false; if (m) { m.className = 'src bad'; m.textContent = 'Speichern fehlgeschlagen: ' + (e.message || e.code || e); } return; }
     // eure Einträge umnummerieren; Einträge zu gelöschten Tipps entfernen
     planTipFix(); D.ports.splice(0, D.ports.length, ...P); dayRemap(M);

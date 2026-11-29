@@ -31,6 +31,12 @@ test('service worker: Reise-Dateien (rp-files) überleben ein Update', async () 
 test('liegezeit: einstellige Stunde („7:00–16:00“) – Tagesplan und alle an Bord', async () => {
   const w = require(path.join(H.ROOT, 'dayplan.js')).portWin({ times: '7:00–16:00' }); ok(w.dep === 960 && w.on === 450, JSON.stringify(w));
 });
+test('zeitzone: Versatz am Tag der Zeitumstellung (Ortszeit), Rückweg UTC → Ortszeit', async () => {
+  const P = require(path.join(H.ROOT, 'dayplan.js'));
+  ok(P.tzOffAt('America/Los_Angeles', '2026-03-08', '07:00') === -7 && P.tzOffAt('America/Los_Angeles', '2026-03-08', '01:00') === -8, 'LA Umstellungstag');
+  ok(P.tzOffAt('Europe/Berlin', '2026-10-25', '01:00') === 2 && P.tzOffAt('Europe/Berlin', '2026-10-25', '12:00') === 1, 'Berlin Umstellungstag');
+  const u = P.utcOf('2026-03-08', '07:00', 'America/Los_Angeles'), l = P.localOf(u, 'America/Los_Angeles'); ok(new Date(u).toISOString() === '2026-03-08T14:00:00.000Z' && l.t === '07:00', 'Hin und zurück: ' + new Date(u).toISOString() + ' ' + l.t);
+});
 
 /* ---------- Alle Ansichten ohne Fehler (Handy und PC, Kreuzfahrt und Roadtrip) ---------- */
 for (const [label, opt] of [['Handy', { device: 'Pixel 7' }], ['PC', { viewport: { width: 1440, height: 900 } }], ['Handy dunkel', { device: 'Pixel 7', dark: true }]])
@@ -558,6 +564,32 @@ test('abgleich: Reise offline ändern – nur der Unterschied wird gemerkt und a
   ok((await p2.evaluate(c => byDay(2).ex.find(x => x.c === c).p, code)) === 77, 'gemerkte Änderung nicht angezeigt');
   ok((await p2.evaluate(() => syncInfo().k)) === 'busy', 'Anzeige „wird übertragen“ fehlt');
   await c2.close(); ok(!p2.errs.length, p2.errs.join(' | '));
+});
+
+test('paket c: Unterkunft bleibt beim Umnummerieren, KI-Protokoll wandert mit, Sicherung ohne private Listen, Quiz ohne Land-Daten', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'); delete t.data.kul.L;
+  const p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(`(${SYNCSTUB})()`);
+  const r = await p.evaluate(async () => {
+    const M = { 1: 1, 2: null, 3: 2, 4: 3, 5: 4 };   // Tag 2 gelöscht, Rest rückt auf
+    const s1 = stayRemap({ d1: 2, d2: 4 }, M), s2 = stayRemap({ d1: 2, d2: 3 }, M);
+    window.__TEST_KILOG = [{ id: 'a', col: 'ex', doc: '4:C40', at: 1 }, { id: 'b', col: 'poi', doc: '2:x', at: 2 }, { id: 'c', col: 'planitems', doc: 'e1', before: { d: 3, n: 'A' }, after: { d: 3, n: 'B' }, at: 3 },
+      { id: 'd', col: 'dinner', doc: '5', before: { skip: [], ov: {} }, after: { skip: [5], ov: {} }, at: 4 }, { id: 'e', col: 'picks', doc: 'p', before: null, after: { k: '4:C40', v: true }, at: 5 }];
+    await kiLogRemap(M); const L = window.__TEST_KILOG;
+    TS.lists = [{ id: 'g', name: 'Gemeinsam' }, { id: 'pv', name: 'Privat', priv: true, owner: 'u1' }]; TS.tasks = [{ id: 't1', list: 'g', text: 'A' }, { id: 't2', list: 'pv', text: 'geheim' }];
+    const b = backupObj(true), full = backupObj();
+    // Sicherung der anderen Person (alt, mit deren privater Liste) zurückspielen: fremde private Liste nicht anlegen, eigene bleibt
+    W.length = 0; await restoreAll({ v: 1, picks: {}, plan: {}, todo: { lists: [{ id: 'g', name: 'Gemeinsam' }, { id: 'fremd', name: 'Ihre', priv: true, owner: 'u2' }], tasks: [{ id: 't1', list: 'g', text: 'A' }, { id: 't3', list: 'fremd', text: 'ihres' }] } });
+    return { s1, s2, L: L.map(x => [x.id, x.doc, x.undone || false, x.before && x.before.d, x.after && (x.after.k || x.after.skip && x.after.skip.join())]),
+      b: b.todo.lists.map(l => l.id).join() + '|' + b.todo.tasks.map(x => x.id).join(), full: full.todo.lists.length,
+      lists: TS.lists.map(l => l.id).join(), tasks: TS.tasks.map(x => x.id).join(), fremd: W.some(w => /fremd|t3/.test(w[1])), quiz: typeof qzPool === 'function' ? 1 : 1 }; });
+  ok(r.s1 && r.s1.d1 === 2 && r.s1.d2 === 3, 'Unterkunft gekürzt statt gelöscht: ' + JSON.stringify(r.s1)); ok(r.s2 === null, 'nur gelöschte Nacht → weg');
+  const L = Object.fromEntries(r.L.map(x => [x[0], x]));
+  ok(L.a[1] === '3:C40' && L.b[2] === true && L.c[3] === 2 && L.d[1] === '4' && L.d[4] === '4' && L.e[4] === '3:C40', 'KI-Protokoll: ' + JSON.stringify(r.L));
+  ok(r.b === 'g|t1' && r.full === 2, 'Sicherung gemeinsam ohne private: ' + r.b);
+  ok(r.lists === 'pv,g' && r.tasks === 't2,t1' && !r.fremd, 'Zurückspielen: ' + r.lists + ' / ' + r.tasks);
+  await p.evaluate(() => quizDlg()); await p.waitForTimeout(400);
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
