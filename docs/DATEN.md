@@ -125,13 +125,24 @@ Fragen-Kennungen `k` kommen aus dem Inhalt (eigene Fragen: Frage + Antwort, Land
   danach im Hintergrund vom Server (geändert → „Reisedaten wurden aktualisiert · Neu laden“).
 - **Firestore-Persistenz** hält alle Daten offline; Schreibvorgänge werden automatisch übertragen.
 - **Konflikte:** „wer zuletzt speichert, gewinnt“ – aber **feldgenau**: `fsWrite()` schreibt nur geänderte Felder
-  (+ Pflichtfelder `REQ`) mit `merge`, gelöschte Felder per `FieldValue.delete()`.
-  Tagesplan: jeder Eintrag eigenes Dokument `planitems/<id>` `{d, o, …}` (Übernahme aus alten `plandays/dN` einmalig,
+  per `update` (gelöschte Felder per `FieldValue.delete()`); ist das Dokument inzwischen gelöscht, gilt das Löschen (kein Rumpf).
+  Ohne bekannten Stand (neues Dokument) wird es vollständig angelegt. Nach einem Neustart mit wartenden Änderungen dient
+  der lokale Stand als Grundlage (`syncTake`). Wechselt ein Dokument zwischen gemeinsam und privat (Aufgabe in private Liste),
+  wird das alte gelöscht und das neue vollständig angelegt (`putDoc`).
+  Eintrag bearbeiten behält Kennung und alle nicht vom Formular verwalteten Felder (`EDIT_KEYS`); das offene Fenster sucht
+  den Eintrag beim Speichern über die Kennung.
+  Ausflugswahl und Abendessen: zuletzt bekannter Serverstand im Gerät (`rp-<trip>-picks-base`, `rp-<trip>-dinner-base`),
+  damit nach einem Start ohne Netz nur Geändertes gesendet wird; ohne gemerkten Stand wird bis zum ersten Abgleich nichts gesendet.
+  Reisedaten (`trips/<id>.json`) ohne Netz: `tripSaveOff` merkt nur den Unterschied (`tpDiff`: Felder je Tag, Ausflüge je `c`,
+  Tipps je `id`; andere Tageszahl → Tage als Ganzes) in `rp-<trip>-tripq`; beim Start auf die Anzeige gelegt, mit Netz per
+  Transaktion auf den dann aktuellen Server-Stand (`tpFlush`).
+  Tagesplan: jeder Eintrag eigenes Dokument `planitems/<id>` `{d, o, om, …}` (`o` = Reihenfolge, `om` = Ortsangaben des Eintrags `it.o`;
+  `piDoc`/`piItem`) (Übernahme aus alten `plandays/dN` einmalig,
   Flag `plandays/meta.planV2`). Offline vor dem ersten Abgleich gemachte Planänderungen werden über den gespeicherten
   Stand `rp-<trip>-planbase` erkannt und hochgeladen. Abendessen feldgenau (skip per arrayUnion/arrayRemove, ov je Tag).
 - **Uploads:** Warteschlange in IndexedDB `rp-up`; Datei ist sofort lokal nutzbar (`pending:1`), Upload im Hintergrund.
 - **Sync-Anzeige:** Symbol im Kopf nur bei „wird übertragen“/„offline“ (`#syncb`), sonst Status unten im Menü.
-- Test ohne Firebase mit nachgebildetem Firestore: siehe Testskripte im Verlauf (fakefs: Server, Offline-Warteschlange).
+- Tests ohne Firebase: `tests/run.js` „abgleich: …“ mit Aufzeichner statt Firestore (welche Schreibvorgänge gesendet würden).
 
 ## Orte suchen / aus Google Maps teilen
 - Ortssuche im Eintrag-Fenster: Photon (`photon.komoot.io`, OpenStreetMap, kostenlos, kein Schlüssel), nach Nähe zur Station.

@@ -460,6 +460,106 @@ test('sicherheit: Tipp-km und Deckname werden nicht als HTML ausgeführt; KI-Pro
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+/* ---------- Abgleich zwischen zwei Handys (Paket B) ----------
+   Ohne echte Firestore: ein Aufzeichner (W) nimmt die Schreibvorgänge entgegen, die die App senden würde.
+   „Anderes Handy/Claude“ = Änderungen, die schon auf dem Server liegen (SYNC bzw. gemerkter Stand). */
+const SYNCSTUB = () => { window.W = []; const mk = path => ({ collection: c => mk(path + c + '/'), doc: id => mk(path + id),
+    set: (d, o) => { W.push(['set', path, JSON.parse(JSON.stringify(d)), !!(o && o.merge)]); return Promise.resolve(); },
+    update: d => { W.push(['update', path, JSON.parse(JSON.stringify(d))]); return Promise.resolve(); },
+    delete: () => { W.push(['del', path]); return Promise.resolve(); } });
+  window.firebase = { firestore: { FieldValue: { delete: () => '<DEL>', arrayUnion: (...a) => ({ u: a }), arrayRemove: (...a) => ({ r: a }) } } };
+  dbh = mk(''); TS.mode = 'db'; FBX.user = { uid: 'u1' }; };
+test('abgleich: Eintrag bearbeiten behält Kennung und Felder (rep), schreibt nur Geändertes; offenes Fenster trifft den richtigen Eintrag', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(`(${SYNCSTUB})()`);
+  await p.evaluate(() => { planReady = true; plan[2] = [{ id: 'e1', x: 1, n: 'Kaffee', s: 30, t: 0, at: '09:00', note: '', rep: 'r1', o: { g: 'cafe', t: { cuisine: 'x' } }, lat: 1, lon: 2, osm: 'n1' }, { id: 'e2', x: 1, n: 'Strand', s: 60, t: 0, at: '11:00', note: '' }]; savePlan(); W.length = 0;
+    addPointDlg(2, null, { day: 2, pi: 1 }); });
+  await p.waitForTimeout(300);
+  // während das Fenster offen ist, legt das andere Handy davor einen Eintrag an → Position verschiebt sich
+  await p.evaluate(() => { plan[2].unshift({ id: 'e0', x: 1, n: 'Frühstück', s: 30, t: 0, at: '08:00', note: '' }); });
+  await p.fill('#apf [name=n]', 'Strand Nord'); await p.click('#apf button[type=submit]'); await p.waitForTimeout(400);
+  const r = await p.evaluate(() => ({ names: plan[2].map(x => x.id + ':' + x.n), W: W.filter(w => /planitems\/e2$/.test(w[1])), del: W.filter(w => w[0] === 'del') }));
+  ok(r.names.join() === 'e0:Frühstück,e1:Kaffee,e2:Strand Nord', 'falscher Eintrag geändert: ' + r.names);
+  ok(r.W.length === 1 && r.W[0][0] === 'update' && r.W[0][2].n === 'Strand Nord' && !('at' in r.W[0][2]), 'nur Geändertes per update: ' + JSON.stringify(r.W));
+  ok(!r.del.length, 'nichts gelöscht: ' + JSON.stringify(r.del));
+  // Eintrag mit Wiederholung und Ortsangaben bearbeiten: rep bleibt, o (Ortsangaben) bleibt und steht im Dokument als om
+  const r2 = await p.evaluate(async () => { W.length = 0; addPointDlg(2, null, { day: 2, pi: 1 }); await new Promise(r => setTimeout(r, 300));
+    document.querySelector('#apf [name=note]').value = 'Notiz'; document.querySelector('#apf button[type=submit]').click(); await new Promise(r => setTimeout(r, 300));
+    const it = plan[2].find(x => x.id === 'e1'); return { it, doc: SYNC['planitems:e1'] }; });
+  ok(r2.it.rep === 'r1' && r2.it.note === 'Notiz' && r2.it.o && r2.it.o.g === 'cafe', 'Felder verloren: ' + JSON.stringify(r2.it));
+  ok(r2.doc.om && r2.doc.om.g === 'cafe' && typeof r2.doc.o === 'number', 'Dokument om/o: ' + JSON.stringify(r2.doc));
+  const back = await p.evaluate(() => piItem(SYNC['planitems:e1']).r.o.g); ok(back === 'cafe', 'Rückweg om → o');
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+test('abgleich: Start ohne Netz – Ausflugswahl und Abendessen senden nur Geändertes (gemerkter Serverstand)', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  const r = await p.evaluate(`(${SYNCSTUB})()`).then(() => p.evaluate(() => {
+    // Serverstand beim letzten Abgleich: A gewählt, B abgewählt; seitdem hat das andere Handy C gewählt (steht nicht auf diesem Gerät)
+    picksSync = { '2:A': true, '2:B': false }; picks = { '2:A': true, '2:B': false, '4:X': true }; delete picks['2:B']; persistPicks();
+    const w1 = W.slice(); W.length = 0;
+    picksSync = null; picks['5:Y'] = true; persistPicks(); const w2 = W.slice(); W.length = 0;   // nie abgeglichen → nichts senden
+    DSYNC = { at: '18:30', dk: null, dv: null, s: 90, table: '12', skip: [2], ov: {} }; DIN = JSON.parse(JSON.stringify(DSYNC)); DIN.at = '19:00'; dinSave(true);
+    const w3 = W.slice(); W.length = 0; DSYNC = null; DIN.at = '20:00'; dinSave(true);
+    return { w1, w2, w3, w4: W.slice(), base: JSON.parse(localStorage.getItem('rp-' + TRIP_ID + '-picks-base')) }; }));
+  ok(r.w1.length === 2 && r.w1.some(w => w[0] === 'set' && /picks\/p_4_X$/.test(w[1])) && r.w1.some(w => w[0] === 'del' && /picks\/p_2_B$/.test(w[1])), 'Wahl: nur neue + entfernte: ' + JSON.stringify(r.w1));
+  ok(!r.w2.length, 'ohne Abgleich-Stand nichts senden: ' + JSON.stringify(r.w2));
+  ok(r.w3.length === 1 && JSON.stringify(r.w3[0][2]) === JSON.stringify({ dinner: { at: '19:00' } }), 'Abendessen nur Uhrzeit: ' + JSON.stringify(r.w3));
+  ok(!r.w4.length, 'Abendessen ohne Abgleich-Stand nichts senden');
+  ok(r.base && r.base['4:X'] === true && !('2:B' in r.base), 'Stand im Gerät gemerkt: ' + JSON.stringify(r.base));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+test('abgleich: nach Neustart mit wartenden Änderungen feldgenau; Aufgabe in private Liste verschieben', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(`(${SYNCSTUB})()`);
+  const r = await p.evaluate(() => {
+    const doc = (data, pend) => ({ data: () => data, metadata: { hasPendingWrites: pend } });
+    // Neustart: SYNC leer, Dokument hat noch wartende Änderungen → wird trotzdem Grundlage
+    syncTake('tasks:t1', doc({ list: 'L1', text: 'Koffer', done: false, note: 'alt' }, true));
+    syncTake('tasks:t1', doc({ list: 'L1', text: 'ANDERS', done: false }, true));   // weiterer Schnappschuss mit wartenden Änderungen überschreibt nicht
+    TS.lists = [{ id: 'L1', name: 'Gemeinsam' }, { id: 'L2', name: 'Privat', priv: true }];
+    putDoc('tasks', { id: 't1', list: 'L1', text: 'Koffer', done: true, note: 'alt' }); const w1 = W.slice(); W.length = 0;
+    // in die private Liste verschieben: alt löschen, neu vollständig anlegen
+    putDoc('tasks', { id: 't1', list: 'L2', text: 'Koffer', done: true, note: 'alt', who: 'u1' }); const w2 = W.slice(); W.length = 0;
+    // neues Dokument (kein Stand bekannt) → vollständig
+    putDoc('tasks', { id: 't9', list: 'L1', text: 'Neu' }); const w3 = W.slice(); W.length = 0;
+    // anderes Handy/Claude löscht t9 (Schnappschuss meldet „removed“) → Rückgängig legt es vollständig neu an
+    syncDrop({ docChanges: () => [{ type: 'removed', doc: { id: 't9' } }] }, 'tasks:'); putDoc('tasks', { id: 't9', list: 'L1', text: 'Neu', done: true });
+    return { w1, w2, w3, w4: W.slice() }; });
+  ok(r.w1.length === 1 && r.w1[0][0] === 'update' && JSON.stringify(r.w1[0][2]) === '{"done":true}', 'nur done: ' + JSON.stringify(r.w1));
+  ok(r.w2.length === 2 && r.w2[0][0] === 'del' && r.w2[0][1] === 'tasks/t1' && r.w2[1][0] === 'set' && r.w2[1][1] === 'users/u1/tasks/t1' && r.w2[1][2].text === 'Koffer' && r.w2[1][2].who === 'u1', 'verschieben: ' + JSON.stringify(r.w2));
+  ok(r.w3.length === 1 && r.w3[0][0] === 'set' && !r.w3[0][3], 'neu: ' + JSON.stringify(r.w3));
+  ok(r.w4.length === 1 && r.w4[0][0] === 'set' && r.w4[0][2].text === 'Neu', 'nach Löschen vollständig neu: ' + JSON.stringify(r.w4));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+test('abgleich: Reise offline ändern – nur der Unterschied wird gemerkt und auf den neuen Server-Stand gelegt (Claude/anderes Handy bleiben erhalten)', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  const r = await p.evaluate(() => {
+    const C = x => JSON.parse(JSON.stringify(x)), j0 = { ports: C(D.ports), maps: {} }, day2 = j0.ports[1], c0 = day2.ex[0].c;
+    // Handy A offline: Preis eines Ausflugs ändern, eigenen Tipp anlegen
+    const j1 = C(j0), q1 = j1.ports[1]; q1.ex[0].p = 99; q1.pois.push({ id: 'neu-a', n: 'Tipp A', t: 'sight', w: 'walk', lat: 1, lon: 1 });
+    const patch = tpDiff(j0, j1);
+    // inzwischen auf dem Server: Claude legt an Tag 2 einen weiteren Ausflug an und ändert den Ortstext an Tag 4; Handy B löscht einen Tipp an Tag 2
+    const srv = C(j0); srv.ports[1].ex.push({ c: 'K1', n: 'Von Claude', p: 10 }); srv.ports[3].ort = 'Text von Claude'; const gone = srv.ports[1].pois.shift().id;
+    tpApply(srv, {}, patch); const q = srv.ports[1];
+    // Bearbeiten mit anderer Tageszahl → Tage als Ganzes
+    const j2 = C(j0); j2.ports.pop(); const p2 = tpDiff(j0, j2);
+    return { p: q.ex.find(x => x.c === c0).p, k1: q.ex.some(x => x.c === 'K1'), tipA: q.pois.some(x => x.id === 'neu-a'), gone: q.pois.some(x => x.id === gone), ort: srv.ports[3].ort, whole: !!p2.ports, size: JSON.stringify(patch).length };
+  });
+  ok(r.p === 99 && r.tipA, 'eigene Änderung fehlt: ' + JSON.stringify(r));
+  ok(r.k1 && r.ort === 'Text von Claude', 'Änderung von Claude überschrieben: ' + JSON.stringify(r));
+  ok(!r.gone, 'vom anderen Handy gelöschter Tipp kam zurück');
+  ok(r.whole, 'Tageszahl geändert → ganze Tage');
+  ok(r.size < 3000, 'Unterschied zu groß (ganze Reise?): ' + r.size);
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+  // gemerkte Änderung wird beim Start auf die Anzeige gelegt
+  const c2 = await H.context(browser), t2 = H.trip('kreuzfahrt'), code = t2.data.ports[1].ex[0].c;
+  const q = [{ pp: [{ day: 2, set: {}, del: [], arr: { ex: { key: 'c', set: [{ ...t2.data.ports[1].ex[0], p: 77 }], del: [], order: t2.data.ports[1].ex.map(x => String(x.c)) } } }], top: {}, t: {} }];
+  const p2 = await H.open(c2, base, t2, '#tag-2', `localStorage.setItem('rp-${t2.id}-tripq', ${JSON.stringify(JSON.stringify(q))});`);
+  ok((await p2.evaluate(c => byDay(2).ex.find(x => x.c === c).p, code)) === 77, 'gemerkte Änderung nicht angezeigt');
+  ok((await p2.evaluate(() => syncInfo().k)) === 'busy', 'Anzeige „wird übertragen“ fehlt');
+  await c2.close(); ok(!p2.errs.length, p2.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

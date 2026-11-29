@@ -71,8 +71,9 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - Mitreisende kommen aus den Anmeldungen (`members`), Zugang nur über die E-Mail-Liste in den Regeln (macht der Nutzer).
 - Reise-Mappe: Dateien in Storage, alle Dateien der Reise werden automatisch offline gespeichert; Bilder und PDFs
   (pdf.js) zeigt die App selbst an; lange drücken auf eine Datei → „Von Tag lösen“.
-- Offline/Sync: Start aus Gerätespeicher (SW stale-while-revalidate, Reise-Kopie in IndexedDB), feldgenaues Speichern,
-  Tagesplan je Eintrag (`planitems`), Upload-Warteschlange – Details in `docs/DATEN.md`.
+- Offline/Sync: Start aus Gerätespeicher (SW stale-while-revalidate, Reise-Kopie in IndexedDB), feldgenaues Speichern (`fsWrite` per update,
+  `syncTake`), Tagesplan je Eintrag (`planitems`, `piDoc`/`piItem`), gemerkter Serverstand für Wahl/Abendessen, Reise-Änderungen offline
+  als Unterschied (`tpDiff`/`tpFlush`, `rp-<trip>-tripq`), Upload-Warteschlange – Details in `docs/DATEN.md`.
 - Spiele: Quiz (Lobby mit Podest, Tages-Duell – festgehalten in `plandays/duel_<Datum>`, Rangliste, Abzeichen; Punkte je Reise in Firestore; Fragen-Kennung aus dem Inhalt),
   Spider Solitaire (eigene Umsetzung, Spielstand/Statistik nur auf dem Gerät: `rp-spider`, `rp-spider-stats`).
 

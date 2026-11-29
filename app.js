@@ -182,7 +182,7 @@ function syncPoke(){clearTimeout(syncPoke.t);syncPoke.t=setTimeout(syncCheck,350
 function syncCheck(){const db=FBX&&FBX.real;if(!db||!db.waitForPendingWrites){syncDraw();return}let done=false;
   db.waitForPendingWrites().then(()=>{done=true;const was=SYNCST.pending;SYNCST.pending=false;if(navigator.onLine!==false&&was)syncSeen();else syncDraw()}).catch(()=>{});
   setTimeout(()=>{if(!done&&!SYNCST.pending){SYNCST.pending=true;SYNCST.since=Date.now();syncDraw()}},500)}
-function syncInfo(){const off=navigator.onLine===false,q=UPQN||0,pend=SYNCST.pending,slow=pend&&Date.now()-SYNCST.since>15000;
+function syncInfo(){let tq=0;try{tq=localStorage.getItem('rp-'+TRIP_ID+'-tripq')?1:0}catch(e){}const off=navigator.onLine===false,q=UPQN||0,pend=SYNCST.pending||!!tq,slow=pend&&Date.now()-SYNCST.since>15000;
   return {k:off?'off':pend||q?'busy':'ok',off,q,pend,slow}}
 function syncDraw(){const b=document.getElementById('syncb');if(!b)return;const i=syncInfo();b.dataset.s=i.k;b.hidden=i.k==='ok'||TS.mode!=='db';
   b.title=i.off?'Offline – Änderungen werden später übertragen':i.k==='busy'?'Wird synchronisiert …':'Alles synchron';
@@ -221,7 +221,7 @@ function FST(){if(window.__TEST_STORAGE)return window.__TEST_STORAGE;
     put:(path,blob,meta,prog)=>new Promise((res,rej)=>{const t=st.ref(path).put(blob,meta);t.on('state_changed',s=>prog&&prog(s.bytesTransferred/(s.totalBytes||1)),rej,()=>res())}),
     url:path=>st.ref(path).getDownloadURL(),del:path=>st.ref(path).delete()}}}catch(e){}return null}
 function fInit(db){const sub=pv=>db.collection(pv?privPath('files'):'files').onSnapshot({includeMetadataChanges:true},s=>{
-    s.docs.forEach(d=>{if(!d.metadata.hasPendingWrites)SYNC['files:'+d.id]=d.data()});
+    syncDrop(s,'files:');s.docs.forEach(d=>{syncTake('files:'+d.id,d)});
     FSRC[pv?1:0]=s.docs.map(d=>{if(pv)PRIV.add('files:'+d.id);const x={id:d.id,...d.data()};if(pv)x.priv=true;return x});
     FILES=FSRC[0].concat(FSRC[1]);fStore();fChanged()},()=>{});sub(0);sub(1)}
 addEventListener('online',()=>{fAutoT=0;setTimeout(fAutoCache,2000)});setTimeout(fAutoCache,6000);
@@ -401,6 +401,9 @@ function fMenu(id,day){const f=FILES.find(x=>x.id===id);if(!f)return;const ds=da
 document.addEventListener('click',e=>{const o=e.target.closest&&e.target.closest('[data-fopen]');if(o){e.stopPropagation();e.preventDefault();if(window.__lpRecent())return;fOpen(o.dataset.fopen,o.dataset.fday);return}
   const a=e.target.closest&&e.target.closest('[data-fadd]');if(a){e.stopPropagation();e.preventDefault();fDayDlg(fKey(a.dataset.fadd))}},true);
 const D=window.__T.D;
+/* offline gemachte Änderungen an den Reisedaten (tripSave ohne Netz) – im Gerät gemerkt, beim Start auf die Anzeige gelegt */
+const TPK='rp-'+TRIP_ID+'-tripq';
+try{JSON.parse(localStorage.getItem(TPK)||'[]').forEach(p=>tpApply(D,TRIP,p))}catch(e){}
 /* Veranstalter-Ausflüge gibt es nur, wenn Daten da sind – sonst ausblenden */
 const HAS_EX=D.ports.some(p=>(p.ex||[]).length);
 const SRC0=(()=>{try{const sc=[...document.scripts].find(x=>!x.src&&x.textContent.includes('const TYPES='));const bd=document.body.cloneNode(true);bd.querySelectorAll('script').forEach(x=>x.remove());return{main:sc?sc.textContent:null,body:bd.innerHTML,css:[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n')}}catch(e){return null}})();
@@ -449,21 +452,31 @@ const byDay=n=>D.ports.find(p=>p.day===n);
 let sel=null, tab='ov', filt=new Set(Object.keys(TYPES)), picks={};
 try{picks=JSON.parse(localStorage.getItem('rp-'+TRIP_ID+'-picks-v1')||'{}')}catch(e){}
 const pickKey=DP.pickKey,isPicked=DP.isPicked;
-let picksSync={},planSync={};
+/* zuletzt bekannter Serverstand der Ausflugswahl – im Gerät gemerkt, damit nach einem Start ohne Netz nur Geänderte gesendet werden
+   (sonst überschreibt der alte Gerätestand die Wahl des anderen Handys). null = noch nie abgeglichen → nichts senden bis zum ersten Abgleich */
+const PBK='rp-'+TRIP_ID+'-picks-base';
+let picksSync=(()=>{try{return JSON.parse(localStorage.getItem(PBK)||'null')}catch(e){return null}})(),planSync={};
+const picksBase=()=>{try{localStorage.setItem(PBK,JSON.stringify(picksSync))}catch(e){}};
 const pid=k=>'p_'+k.replace(/[^A-Za-z0-9]/g,'_');
 function persistPicks(){
   try{localStorage.setItem('rp-'+TRIP_ID+'-picks-v1',JSON.stringify(picks))}catch(e){}
-  if(!dbh||TS.mode!=='db')return;const col=dbh.collection('picks');
+  if(!dbh||TS.mode!=='db'||!picksSync)return;const col=dbh.collection('picks');
   Object.keys(picks).forEach(k=>{if(picksSync[k]!==picks[k]){picksSync[k]=picks[k];col.doc(pid(k)).set({k,v:picks[k]}).catch(tdFail)}});syncPoke();
-  Object.keys(picksSync).forEach(k=>{if(!(k in picks)){delete picksSync[k];col.doc(pid(k)).delete().catch(tdFail)}});
+  Object.keys(picksSync).forEach(k=>{if(!(k in picks)){delete picksSync[k];col.doc(pid(k)).delete().catch(tdFail)}});picksBase();
 }
 /* Tagesplan: jeder eigene Eintrag ist ein eigenes Dokument trips/<id>/planitems/<eintrag-id> {d:Tag, o:Reihenfolge, …} */
 let planReady=false;
 function planIds(){planTipFix();Object.values(plan).forEach(a=>(a||[]).forEach(it=>{if(!it.id)it.id=nid('e')}))}
+/* Dokument ↔ Eintrag: im Dokument sind d (Tag) und o (Reihenfolge) belegt – die Ortsangaben des Eintrags (it.o: OpenStreetMap-Art/Merkmale)
+   stehen deshalb im Dokument als om (früher überschrieb die Reihenfolge sie) */
+function piDoc(r,d,o){const {o:om,...x}=r;return {...x,...(om!==undefined?{om}:{}),d,o}}
+function piItem(x){const {d,o,om,...r}=x;if(om!==undefined)r.o=om;return {d,o,r}}
+/* Felder, die das Eintrag-Fenster selbst setzt (alles andere bleibt beim Bearbeiten erhalten) */
+const EDIT_KEYS=['x','n','s','t','at','note','lat','lon','osm','o','addr','gurl','dk','dv','ki'];
 function persistPlan(){
   planIds();try{localStorage.setItem('rp-'+TRIP_ID+'-plan-v1',JSON.stringify(plan))}catch(e){}
   if(!dbh||TS.mode!=='db'||!planReady)return;const col=dbh.collection('planitems'),cur={};
-  Object.entries(plan).forEach(([d,a])=>(a||[]).forEach((it,o)=>{const {id,...r}=it;cur[id]={...r,d:+d,o}}));
+  Object.entries(plan).forEach(([d,a])=>(a||[]).forEach((it,o)=>{const {id,...r}=it;cur[id]=piDoc(r,+d,o)}));
   Object.entries(cur).forEach(([id,x])=>{if(JSON.stringify(SYNC['planitems:'+id])!==JSON.stringify(x))fsWrite(col.doc(id),'planitems:'+id,'planitems',x).catch(tdFail)});
   Object.keys(SYNC).forEach(k=>{if(k.startsWith('planitems:')&&!(k.slice(10) in cur)){delete SYNC[k];col.doc(k.slice(10)).delete().catch(tdFail)}});
   syncPoke()}
@@ -811,8 +824,14 @@ function addPointDlg(day,pre,ed){pre=pre||{};
     f.onsubmit=ev=>{ev.preventDefault();const dd=+f.day.value,p=byDay(dd),n=f.n.value.trim();if(!n)return;
       const dkk=ship?{dk:ship.dk,dv:ship.dv}:E?(E.dk?{dk:E.dk,dv:E.dv}:{}):(pre.dk?{dk:pre.dk,dv:pre.dv}:{});
       const keep={...(!ship&&loc&&loc.lat!=null?{lat:loc.lat,lon:loc.lon,osm:loc.osm||'',...(loc.o?{o:loc.o}:{})}:{}),...(loc&&loc.addr?{addr:loc.addr}:{}),...(loc&&loc.gurl?{gurl:loc.gurl}:{}),...dkk};
-      const it={x:1,n,s:Math.max(5,+f.s.value||60),t:p.kind==='port'?Math.max(0,+(f.t&&f.t.value)||0):0,at:(f.at&&f.at.value)||'',note:f.note.value.trim(),...keep};
-      if(E){const u1=planSnap(ed.day),u2=dd!==ed.day?planSnap(dd):null;if(dd===ed.day)plan[dd][ed.pi]=it;else{plan[ed.day].splice(ed.pi,1);(plan[dd]=plan[dd]||[]).push(it)}after(dd);
+      // Bearbeiten behält Kennung und alle Felder, die das Formular nicht verwaltet (rep, ti, …) – so wird beim Abgleich nur das Geänderte geschrieben
+      // und derselbe Eintrag auf zwei Handys bleibt einer; 🤖 entfällt, weil jetzt ein Mensch geändert hat
+      const base=E?Object.fromEntries(Object.entries(E).filter(([k])=>!EDIT_KEYS.includes(k))):{};
+      const it={...base,x:1,n,s:Math.max(5,+f.s.value||60),t:p.kind==='port'?Math.max(0,+(f.t&&f.t.value)||0):0,at:(f.at&&f.at.value)||'',note:f.note.value.trim(),...keep};
+      // Position erst jetzt über die Kennung suchen: während das Fenster offen war, kann sich der Tag geändert haben (anderes Handy, Claude)
+      const epi=E?(plan[ed.day]||[]).findIndex(x=>x===E||(E.id&&x.id===E.id)):-1;
+      if(E&&epi<0){(plan[dd]=plan[dd]||[]).push(it);after(dd);undoToast(`„${n}“ war inzwischen gelöscht – neu eingetragen.`,null,5000)}
+      else if(E){const u1=planSnap(ed.day),u2=dd!==ed.day?planSnap(dd):null;if(dd===ed.day)plan[dd][epi]=it;else{plan[ed.day].splice(epi,1);(plan[dd]=plan[dd]||[]).push(it)}after(dd);
         if(dd!==ed.day)undoToast(`„${n}“ auf Tag ${dd} verschoben.`,()=>{u1();u2()},5000)}
       else if(f.rep&&+f.rep.value>dd){const to=+f.rep.value,days=D.ports.filter(q=>q.day>=dd&&q.day<=to).map(q=>q.day),a0=it.at?tm(it.at):null;
         // Überschneidungen nur bei fester Uhrzeit prüfen
@@ -824,7 +843,7 @@ function addPointDlg(day,pre,ed){pre=pre||{};
         undoToast(`„${n}“ an ${use.length} Tagen eingetragen (Tag ${use[0]}–${use[use.length-1]})${skip.size?' · '+skip.size+' ausgelassen':''}.`,()=>U.forEach(u=>u()),6000)}
       else{(plan[dd]=plan[dd]||[]).push(it);after(dd);if(pre.dk)undoToast(`„${n}“ zu Tag ${dd} hinzugefügt.`,planSnapPre(dd,plan[dd].length-1),4000)}};
     const ak=d.querySelector('#apdk');if(ak)ak.onclick=()=>dkShow(E?V.dk:pre.dk,E?V.dv:pre.dv);
-    const del=d.querySelector('#apdel');if(del)del.onclick=()=>{const u=planSnap(ed.day);plan[ed.day].splice(ed.pi,1);after(ed.day);undoToast(`„${V.n}“ aus Tag ${ed.day} entfernt.`,u)};
+    const del=d.querySelector('#apdel');if(del)del.onclick=()=>{const u=planSnap(ed.day),i=(plan[ed.day]||[]).findIndex(x=>x===E||(E.id&&x.id===E.id));if(i<0){closeDlg();return}plan[ed.day].splice(i,1);after(ed.day);undoToast(`„${V.n}“ aus Tag ${ed.day} entfernt.`,u)};
   });
 }
 
@@ -966,7 +985,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='29.11. · R125';
+const APP_VER='29.11. · R126';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1012,12 +1031,12 @@ function kiCur(L){
   if(L.col==='portinfo'){const p=byDay(+L.doc);if(!p)return null;const o={};KI_PI.forEach(k=>{if(p[k]!=null&&!(Array.isArray(p[k])&&!p[k].length)&&p[k]!=='')o[k]=p[k]});return o}
   if(L.col==='dinner')return DIN;return null}
 function kiUndo(L){
-  // Eintrag/Aufgabe nach Claudes Änderung in der App neu gespeichert (neue Kennung) → kein Rückgängig, sonst gäbe es ihn doppelt
+  // Eintrag/Aufgabe inzwischen gelöscht → kein Rückgängig, sonst käme er unerwartet zurück
   if((L.col==='planitems'||L.col==='tasks')&&L.before&&L.after&&!kiCur(L)){alert('Das geht nicht mehr: Der Eintrag wurde inzwischen in der App bearbeitet oder gelöscht.');return false}
   if(JSON.stringify(kiProj(L,kiCur(L)))!==JSON.stringify(kiProj(L,L.after))&&!confirm('Das wurde inzwischen in der App geändert. Trotzdem auf den Stand vor Claude zurücksetzen?'))return false;
   const B=L.before;
   if(L.col==='planitems'){Object.keys(plan).forEach(d=>{plan[d]=(plan[d]||[]).filter(x=>x.id!==L.doc)});
-    if(B){const {d,o,...r}=B,a=(plan[d]=plan[d]||[]);a.splice(typeof o==='number'&&o<a.length?o:a.length,0,{...r,id:L.doc})}
+    if(B){const {d,o,r}=piItem(B),a=(plan[d]=plan[d]||[]);a.splice(typeof o==='number'&&o<a.length?o:a.length,0,{...r,id:L.doc})}
     savePlan();renderPanel();renderDays();updatePills()}
   else if(L.col==='tasks'){if(B)tsPutTask({...B,id:L.doc});else tsDelTask(L.doc);renderPanel()}
   else if(L.col==='picks'){const k=(B||L.after).k;if(B)picks[k]=B.v;else delete picks[k];persistPicks();renderPanel();renderDays();updatePills()}
@@ -1102,16 +1121,27 @@ const privPath=col=>'users/'+(FBX.user?FBX.user.uid:'x')+'/'+col;
 function docPriv(col,o){return col==='lists'||col==='files'?!!o.priv:col==='tasks'?isPrivList(o.list):false}
 /* Feldgenau speichern: nur geänderte Felder schreiben (+ Pflichtfelder), damit gleichzeitige Änderungen
    verschiedener Personen an verschiedenen Feldern beide erhalten bleiben. SYNC = zuletzt bekannter Serverstand. */
-const SYNC={};const REQ={tasks:['list','text'],lists:['name'],files:['path','title'],planitems:['d'],stays:['d1','d2','n'],travel:['mode']};
+const SYNC={};
 const FV=()=>window.firebase&&firebase.firestore&&firebase.firestore.FieldValue;
+/* Serverstand übernehmen; Dokumente mit wartenden Änderungen nur, wenn noch gar kein Stand bekannt ist (Start mit wartenden
+   Änderungen) – dann ist der lokale Stand die beste Grundlage, und es werden trotzdem nur Felder geschrieben, statt alles zu ersetzen */
+function syncTake(k,d){if(!d.metadata.hasPendingWrites||!(k in SYNC))SYNC[k]=d.data()}
+/* gelöschte Dokumente vergessen: wer danach (z. B. per Rückgängig) wieder speichert, legt das Dokument vollständig neu an.
+   Nur ein Löschen, von dem das Gerät noch nichts weiß, gewinnt gegen eine Änderung (update schlägt dann fehl). */
+function syncDrop(s,pre){try{s.docChanges().forEach(ch=>{if(ch.type==='removed')delete SYNC[pre+ch.doc.id]})}catch(e){}}
 function fsWrite(ref,key,col,next){const prev=SYNC[key],fv=FV();SYNC[key]=JSON.parse(JSON.stringify(next));
   if(!prev||!fv)return ref.set(next);const up={};let n=0;
   Object.keys(next).forEach(k=>{if(JSON.stringify(next[k])!==JSON.stringify(prev[k])){up[k]=next[k];n++}});
   Object.keys(prev).forEach(k=>{if(!(k in next)){up[k]=fv.delete();n++}});
-  if(!n)return Promise.resolve();(REQ[col]||[]).forEach(k=>{if(k in next&&!(k in up))up[k]=next[k]});
-  return ref.set(up,{merge:true})}
+  if(!n)return Promise.resolve();
+  // update statt merge: ist das Dokument inzwischen gelöscht (anderes Handy), gilt das Löschen – kein Rumpf-Eintrag mit nur den geänderten Feldern
+  return ref.update(up).catch(e=>{if(e&&e.code==='not-found')return;throw e})}
 function putDoc(col,o){const {id,...r0}=o,rest=JSON.parse(JSON.stringify(r0)); // leere (undefined) Felder lehnt Firestore ab
-  if(TS.mode==='db'&&dbh){const pv=docPriv(col,o);if(pv)PRIV.add(col+':'+id);fsWrite(dbh.collection(pv?privPath(col):col).doc(id),col+':'+id,col,rest).catch(tdFail);syncPoke()}else tdStore()}
+  if(TS.mode==='db'&&dbh){const pv=docPriv(col,o),key=col+':'+id,was=PRIV.has(key);
+    // wechselt das Dokument zwischen gemeinsam und privat (z. B. Aufgabe in eine private Liste), liegt es woanders:
+    // dort komplett neu anlegen und das alte löschen – sonst bliebe das alte für beide sichtbar
+    if(was!==pv&&key in SYNC){dbh.collection(was?privPath(col):col).doc(id).delete().catch(tdFail);delete SYNC[key]}
+    if(pv)PRIV.add(key);else PRIV.delete(key);fsWrite(dbh.collection(pv?privPath(col):col).doc(id),key,col,rest).catch(tdFail);syncPoke()}else tdStore()}
 function delDoc(col,id){if(TS.mode==='db'&&dbh){const pv=PRIV.has(col+':'+id);PRIV.delete(col+':'+id);delete SYNC[col+':'+id];dbh.collection(pv?privPath(col):col).doc(id).delete().catch(tdFail);syncPoke()}else tdStore()}
 /* Liste zwischen gemeinsam und privat verschieben (mit allen Aufgaben) */
 function tsMoveList(l,priv){const T=TS.tasks.filter(t=>t.list===l.id);T.forEach(t=>delDoc('tasks',t.id));delDoc('lists',l.id);
@@ -1131,7 +1161,7 @@ async function tdInit(){
     const t=setTimeout(()=>{if(!TS.ready)fbDiag()},10000);
     const SRC={lists:[[],[]],tasks:[[],[]]};
     const sub=(col,key,pv)=>db.collection(pv?privPath(col):col).onSnapshot({includeMetadataChanges:true},s=>{
-      if(!s.metadata.fromCache)syncSeen();s.docs.forEach(d=>{if(!d.metadata.hasPendingWrites)SYNC[col+':'+d.id]=d.data()});
+      if(!s.metadata.fromCache)syncSeen();syncDrop(s,col+':');s.docs.forEach(d=>{syncTake(col+':'+d.id,d)});
       SRC[key][pv?1:0]=s.docs.map(d=>{if(pv)PRIV.add(col+':'+d.id);const x={id:d.id,...d.data()};if(pv&&col==='lists')x.priv=true;return x});
       TS[key]=SRC[key][0].concat(SRC[key][1]);
       if(!s.metadata.fromCache&&!pv){if(!TS.ready)setTimeout(bkAuto,4000);TS.ready=true;TS.err='';fbFix=null;clearTimeout(t)}tdChanged()},e=>{if(!pv)fbReadErr(e)});
@@ -1143,10 +1173,10 @@ async function tdInit(){
       if(JSON.stringify(np)===JSON.stringify(D.photos||{}))return;D.photos=np;if(window.__dropCopy)window.__dropCopy(TRIP_ID);renderPanel();renderDays()},e=>fbReadErr(e));
     db.collection('picks').onSnapshot({includeMetadataChanges:true},s=>{if(s.metadata.fromCache)return;
       if(!s.docs.length&&!mig('picks')){setMig('picks');picksSync={};persistPicks();return}
-      setMig('picks');const np={};s.docs.forEach(d=>{const x=d.data();if(x&&x.k!=null)np[x.k]=x.v});picksSync={...np};
+      setMig('picks');const np={};s.docs.forEach(d=>{const x=d.data();if(x&&x.k!=null)np[x.k]=x.v});picksSync={...np};picksBase();
       if(JSON.stringify(np)===JSON.stringify(picks))return;picks=np;try{localStorage.setItem('rp-'+TRIP_ID+'-picks-v1',JSON.stringify(picks))}catch(e){}rerender()},e=>fbReadErr(e));
     db.collection('plandays').onSnapshot({includeMetadataChanges:true},s=>{if(s.metadata.fromCache)return;
-      {const m=s.docs.find(x=>x.id==='meta'),dn=m&&m.data().dinner;if(dn)DSYNC=JSON.parse(JSON.stringify(dn));if(dn&&JSON.stringify(dn)!==JSON.stringify(DIN)){DIN={at:'',dk:null,dv:null,s:90,table:'',skip:[],ov:{},...dn};dinSave(false);rerender()}else if(!dn&&DIN.at)dinSave(true)}
+      {const m=s.docs.find(x=>x.id==='meta'),dn=m&&m.data().dinner;if(dn){DSYNC=JSON.parse(JSON.stringify(dn));dinBase()}if(dn&&JSON.stringify(dn)!==JSON.stringify(DIN)){DIN={at:'',dk:null,dv:null,s:90,table:'',skip:[],ov:{},...dn};dinSave(false);rerender()}else if(!dn){DSYNC={};if(DIN.at)dinSave(true)}}
       {const m=s.docs.find(x=>x.id==='meta'),c=m&&m.data().cabin;if(m&&(c||null)!==myCab()){try{c?localStorage.setItem('rp-'+TRIP_ID+'-cabin',String(c)):localStorage.removeItem('rp-'+TRIP_ID+'-cabin')}catch(e){}}else if(!m&&myCab())setCab(myCab())}
       s.docs.forEach(x=>{if(x.id.startsWith('quiz_'))qzRemote(x.id,x.data());else if(x.id.startsWith('duel_'))qzDuelRemote(x.id,x.data())});
       syncSeen();const lg={};s.docs.forEach(d=>{const x=d.data();if(/^d\d+$/.test(d.id)&&x&&x.d!=null&&(x.items||[]).length)lg[x.d]=x.items});
@@ -1162,17 +1192,17 @@ async function tdInit(){
         // lokale Einträge ohne Kennung doppelt hochgeladen
         let base=null;try{base=JSON.parse(localStorage.getItem(BK)||'null')}catch(e){}
         if(!base){PI.fix=0}else{
-        planIds();const cur={};Object.entries(plan).forEach(([d,a])=>(a||[]).forEach((it,o)=>{const {id,...r}=it;cur[id]={...r,d:+d,o}}));
+        planIds();const cur={};Object.entries(plan).forEach(([d,a])=>(a||[]).forEach((it,o)=>{const {id,...r}=it;cur[id]=piDoc(r,+d,o)}));
         const srv=new Map(PI.items);Object.entries(cur).forEach(([id,x])=>{if(JSON.stringify(base[id])!==JSON.stringify(x))srv.set(id,x)});
         Object.keys(base).forEach(id=>{if(!(id in cur))srv.delete(id)});PI.items=[...srv.entries()];PI.fix=1}}
       if(PI.v2)try{localStorage.setItem('rp-'+TRIP_ID+'-planv2','1')}catch(e){}
       try{const b={};Object.keys(SYNC).forEach(k=>{if(k.startsWith('planitems:'))b[k.slice(10)]=SYNC[k]});localStorage.setItem(BK,JSON.stringify(b))}catch(e){}
-      const np={};PI.items.forEach(([id,x])=>{const {d,o,...r}=x;(np[d]=np[d]||[]).push({...r,id,_o:o})});
+      const np={};PI.items.forEach(([id,x])=>{const {d,o,r}=piItem(x);(np[d]=np[d]||[]).push({...r,id,_o:o})});
       Object.values(np).forEach(a=>{a.sort((p,q)=>(p._o||0)-(q._o||0)||String(p.id).localeCompare(q.id));a.forEach(x=>delete x._o)});
       if(PI.fix){PI.fix=0;plan=np;persistPlan();rerender();return}
       if(JSON.stringify(np)===JSON.stringify(plan))return;plan=np;try{localStorage.setItem('rp-'+TRIP_ID+'-plan-v1',JSON.stringify(plan))}catch(e){}rerender()};
     db.collection('planitems').onSnapshot({includeMetadataChanges:true},s=>{if(s.metadata.fromCache&&!v2L())return;if(!s.metadata.fromCache)syncSeen();
-      s.docs.forEach(d=>{if(!d.metadata.hasPendingWrites)SYNC['planitems:'+d.id]=d.data()});PI.items=s.docs.map(d=>[d.id,d.data()]);planMigrate()},e=>fbReadErr(e));
+      syncDrop(s,'planitems:');s.docs.forEach(d=>{syncTake('planitems:'+d.id,d)});PI.items=s.docs.map(d=>[d.id,d.data()]);planMigrate()},e=>fbReadErr(e));
   }catch(e){tdChanged()}
 }
 const tdOpen=t=>!t.done;
@@ -2104,7 +2134,7 @@ function embWarn(k,s){if(!CRUISE||!s)return '';const P=k==='out'?D.ports[0]:D.po
 const TKEY='rp-'+TRIP_ID+'-travel';let TRV={};try{TRV=JSON.parse(localStorage.getItem(TKEY)||'{}')}catch(e){}
 const TVM={plane:['✈️','Flug'],train:['🚆','Zug'],car:['🚗','Auto'],bus:['🚌','Bus']};
 function tvStore(){try{localStorage.setItem(TKEY,JSON.stringify(TRV))}catch(e){}}
-function tvInit(db){db.collection('travel').onSnapshot({includeMetadataChanges:true},s=>{s.docs.forEach(d=>{if(!d.metadata.hasPendingWrites)SYNC['travel:'+d.id]=d.data()});
+function tvInit(db){db.collection('travel').onSnapshot({includeMetadataChanges:true},s=>{syncDrop(s,'travel:');s.docs.forEach(d=>{syncTake('travel:'+d.id,d)});
   const o={};s.docs.forEach(d=>o[d.id]=d.data());TRV=o;tvFillA.d={};tvStore();sChanged()},()=>{})}
 function tvPut(k,o){TRV[k]=o;tvStore();if(TS.mode==='db'&&dbh)putDoc('travel',{id:k,...o});sChanged()}
 function tvDel(k){delete TRV[k];tvStore();if(TS.mode==='db'&&dbh)delDoc('travel',k);sChanged()}
@@ -2244,7 +2274,7 @@ function tvDlg(k,draft){const lbl=k==='out'?'Anreise':'Abreise',D0=k==='out'?TRI
 const STAY_ON=!CRUISE,SKEY='rp-'+TRIP_ID+'-stays';let STAYS=[];try{STAYS=JSON.parse(localStorage.getItem(SKEY)||'[]')}catch(e){}
 function sStore(){try{localStorage.setItem(SKEY,JSON.stringify(STAYS))}catch(e){}}
 function sChanged(){const a=document.activeElement;if(!(a&&a.closest&&a.closest('#panel input,#panel textarea,#panel select'))&&(todayView||tripView||sel!=null))renderPanel();mapSoon()}
-function sInit(db){if(!STAY_ON)return;db.collection('stays').onSnapshot({includeMetadataChanges:true},s=>{s.docs.forEach(d=>{if(!d.metadata.hasPendingWrites)SYNC['stays:'+d.id]=d.data()});
+function sInit(db){if(!STAY_ON)return;db.collection('stays').onSnapshot({includeMetadataChanges:true},s=>{syncDrop(s,'stays:');s.docs.forEach(d=>{syncTake('stays:'+d.id,d)});
   STAYS=s.docs.map(d=>({id:d.id,...d.data()}));sStore();sChanged()},()=>{})}
 function sPut(o){const i=STAYS.findIndex(x=>x.id===o.id);if(i<0)STAYS.push(o);else STAYS[i]=o;sStore();if(TS.mode==='db'&&dbh)putDoc('stays',o);sChanged()}
 function sDel(id){STAYS=STAYS.filter(x=>x.id!==id);sStore();if(TS.mode==='db'&&dbh)delDoc('stays',id);sChanged()}
@@ -2317,10 +2347,48 @@ async function tripLoadJson(){if(window.__TEST_TRIP)return {j:JSON.parse(JSON.st
   if(!d)d=await ref.get({source:'cache'});const x=d.data();return {j:JSON.parse(x.json||'{}'),t:x}}
 async function tripSave(mut){window.__ownSave=Date.now();if(window.__TEST_TRIP){const o=window.__TEST_TRIP;mut(o.data,o.trip);window.__SAVED=o;return}
   const ref=FBX.real.collection('trips').doc(TRIP_ID);
+  if(navigator.onLine!==false&&tpQ().length){await tpFlush();if(tpQ().length)return tripSaveOff(mut,ref)}
   if(navigator.onLine!==false){try{await Promise.race([FBX.real.runTransaction(async tx=>{const d=await tx.get(ref);const j=JSON.parse(d.data().json||'{}'),u={};mut(j,u);u.json=JSON.stringify(j);u.updated=Date.now();tx.update(ref,u)}),
     new Promise((_,no)=>setTimeout(()=>no(new Error('offline')),8000))]);return 'ok'}catch(e){if(e.message!=='offline'&&navigator.onLine!==false&&e.code!=='unavailable')throw e}}
-  // ohne Netz: auf den Stand im Gerät schreiben; Firestore lädt es hoch, sobald Internet da ist (letzte Änderung gilt)
-  const d=await ref.get({source:'cache'});const j=JSON.parse(d.data().json||'{}'),u={};mut(j,u);u.json=JSON.stringify(j);u.updated=Date.now();ref.update(u).catch(()=>{});syncPoke();return 'offline'}
+  return tripSaveOff(mut,ref)}
+async function tripSaveOff(mut,ref){
+  // ohne Netz: nicht die ganze Reise überschreiben (das würde beim Hochladen Änderungen des anderen Handys oder von Claude
+  // an anderen Tagen löschen), sondern nur den Unterschied merken und später auf den dann aktuellen Server-Stand legen (tpFlush)
+  const d=await ref.get({source:'cache'}).catch(()=>null),j0=JSON.parse((d&&d.exists&&d.data().json)||'{}'),Q=tpQ();Q.forEach(p=>tpApply(j0,{},p));
+  const j=JSON.parse(JSON.stringify(j0)),u={};mut(j,u);const p=tpDiff(j0,j);p.t=JSON.parse(JSON.stringify(u));Q.push(p);tpSet(Q);syncPoke();return 'offline'}
+/* Unterschied zweier Reise-Stände: oberste Felder ganz; Tage einzeln je Feld; Listen mit Kennung (Tipps id, Ausflüge c) je Element.
+   Ändert sich die Zahl oder Reihenfolge der Tage (Bearbeiten), werden die Tage als Ganzes übernommen. */
+function tpS(x){return JSON.stringify(x)}   // Funktion (nicht const): wird schon beim Start gebraucht
+function tpKey(x,y){const ok=(a,k)=>Array.isArray(a)&&a.every(o=>o&&typeof o==='object'&&o[k]!=null)&&new Set(a.map(o=>String(o[k]))).size===a.length;
+  for(const k of ['id','c'])if(ok(y,k)&&(x==null||ok(x,k)))return k;return null}
+function tpDiff(a,b){const p={top:{},pp:[]},A=a.ports||[],B=b.ports||[];
+  Object.keys({...a,...b}).forEach(k=>{if(k!=='ports'&&tpS(a[k])!==tpS(b[k]))p.top[k]=b[k]===undefined?null:b[k]});
+  if(A.length!==B.length||A.some((x,i)=>x.day!==B[i].day)){p.ports=B;return p}
+  B.forEach((y,i)=>{const x=A[i];if(tpS(x)===tpS(y))return;const e={day:y.day,set:{},del:[],arr:{}};
+    Object.keys({...x,...y}).forEach(k=>{if(tpS(x[k])===tpS(y[k]))return;if(!(k in y)){e.del.push(k);return}
+      const ky=tpKey(x[k],y[k]);if(!ky){e.set[k]=y[k];return}
+      const xa=x[k]||[],ya=y[k],xm=new Map(xa.map(o=>[String(o[ky]),o]));
+      e.arr[k]={key:ky,set:ya.filter(o=>tpS(xm.get(String(o[ky])))!==tpS(o)),del:xa.map(o=>String(o[ky])).filter(id=>!ya.some(o=>String(o[ky])===id)),order:ya.map(o=>String(o[ky]))}});
+    p.pp.push(e)});
+  return p}
+function tpApply(j,t,p){const C=x=>JSON.parse(tpS(x));
+  Object.entries(p.t||{}).forEach(([k,v])=>{t[k]=v});
+  Object.entries(p.top||{}).forEach(([k,v])=>{if(v===null)delete j[k];else j[k]=C(v)});
+  if(p.ports){j.ports=C(p.ports);return}
+  (p.pp||[]).forEach(e=>{const q=(j.ports||[]).find(x=>x.day===e.day);if(!q)return;
+    Object.entries(e.set).forEach(([k,v])=>{q[k]=C(v)});e.del.forEach(k=>delete q[k]);
+    Object.entries(e.arr).forEach(([k,a])=>{const m=new Map((Array.isArray(q[k])?q[k]:[]).map(o=>[String(o[a.key]),o]));
+      a.del.forEach(id=>m.delete(id));a.set.forEach(o=>m.set(String(o[a.key]),C(o)));
+      const out=[];a.order.forEach(id=>{if(m.has(id)){out.push(m.get(id));m.delete(id)}});m.forEach(o=>out.push(o));q[k]=out})})}
+const tpQ=()=>{try{return JSON.parse(localStorage.getItem(TPK)||'[]')}catch(e){return []}};
+const tpSet=Q=>{try{Q.length?localStorage.setItem(TPK,tpS(Q)):localStorage.removeItem(TPK)}catch(e){}};
+let tpBusy=false;
+async function tpFlush(){if(tpBusy||window.__TEST_TRIP||!FBX.real||navigator.onLine===false)return;const Q=tpQ();if(!Q.length)return;tpBusy=true;
+  try{const ref=FBX.real.collection('trips').doc(TRIP_ID);
+    await FBX.real.runTransaction(async tx=>{const d=await tx.get(ref);if(!d.exists)return;const j=JSON.parse(d.data().json||'{}'),u={};Q.forEach(p=>tpApply(j,u,p));u.json=tpS(j);u.updated=Date.now();tx.update(ref,u)});
+    window.__ownSave=Date.now();tpSet(tpQ().slice(Q.length));if(window.__dropCopy)window.__dropCopy(TRIP_ID);syncPoke()}
+  catch(e){}finally{tpBusy=false}}
+addEventListener('online',()=>setTimeout(tpFlush,2500));setTimeout(tpFlush,5000);
 /* Reise löschen: Reise-Dokument und die gemeinsamen Einträge darunter (Dateien in Storage bleiben) */
 async function tripDelete(next){const db=FBX.real,ref=db.collection('trips').doc(TRIP_ID);
   // fremde Einträge (z. B. Mitreisenden-Eintrag, Quizpunkte der anderen) dürfen die Regeln nicht löschen – die bleiben unsichtbar liegen
@@ -2617,16 +2685,17 @@ let todayView=false,todayOff=null;
 /* Abendessen: feste Tischzeit und Restaurant (Einstellungen), pro Tag auslassbar oder mit anderer Uhrzeit; gemeinsam in Firestore (plandays/meta) */
 let DIN={at:'',dk:null,dv:null,s:90,table:'',skip:[],ov:{}};
 try{Object.assign(DIN,JSON.parse(localStorage.getItem('rp-'+TRIP_ID+'-dinner')||'{}'))}catch(e){}
-let DSYNC=null;
+let DSYNC=(()=>{try{return JSON.parse(localStorage.getItem('rp-'+TRIP_ID+'-dinner-base')||'null')}catch(e){return null}})();   // zuletzt bekannter Serverstand (im Gerät gemerkt, siehe picksSync)
+const dinBase=()=>{try{localStorage.setItem('rp-'+TRIP_ID+'-dinner-base',JSON.stringify(DSYNC))}catch(e){}};
 function dinSave(up){try{localStorage.setItem('rp-'+TRIP_ID+'-dinner',JSON.stringify(DIN))}catch(x){}
-  if(!(up&&dbh&&TS.mode==='db'))return;const fv=FV(),prev=DSYNC||{},d={};let n=0;
+  if(!(up&&dbh&&TS.mode==='db'&&DSYNC))return;const fv=FV(),prev=DSYNC,d={};let n=0;
   ['at','dk','dv','s','table'].forEach(k=>{if(JSON.stringify(DIN[k])!==JSON.stringify(prev[k])){d[k]=DIN[k]==null?null:DIN[k];n++}});
   const sk=DIN.skip||[],psk=prev.skip||[],add=sk.filter(x=>!psk.includes(x)),rem=psk.filter(x=>!sk.includes(x));
   if(fv&&DSYNC){if(add.length){d.skip=fv.arrayUnion(...add);n++}else if(rem.length){d.skip=fv.arrayRemove(...rem);n++}}else{d.skip=sk;n++}
   const ov=DIN.ov||{},pov=prev.ov||{},o={};Object.keys(ov).forEach(k=>{if(ov[k]!==pov[k])o[k]=ov[k]});if(fv)Object.keys(pov).forEach(k=>{if(!(k in ov))o[k]=fv.delete()});
   if(Object.keys(o).length){d.ov=o;n++}
   if(add.length&&rem.length&&fv)dbh.collection('plandays').doc('meta').set({dinner:{skip:fv.arrayRemove(...rem)}},{merge:true}).catch(tdFail);
-  DSYNC=JSON.parse(JSON.stringify(DIN));if(n){dbh.collection('plandays').doc('meta').set({dinner:d},{merge:true}).catch(tdFail);syncPoke()}}
+  DSYNC=JSON.parse(JSON.stringify(DIN));dinBase();if(n){dbh.collection('plandays').doc('meta').set({dinner:d},{merge:true}).catch(tdFail);syncPoke()}}
 const dinVenue=DP.dinVenue,dinName=DP.dinName;
 function dinRow(p){return DP.dinRow(p)}
 function dinRefresh(){renderPanel();renderDays();updatePills();const p=sel!=null&&byDay(sel);if(p&&pm(p))drawPort(p,true)}
