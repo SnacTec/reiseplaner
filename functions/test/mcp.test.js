@@ -68,7 +68,7 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const send = (c2 = csrf) => go('/authorize/complete', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: '__Host-mcp_req=' + ck }, body: new URLSearchParams({ req, csrf: c2, decision, ...(access ? { access } : {}) }) });
     return { step: 'consent', html: h2, send, k };
   }
-  async function fullCode(o) { const L = await login(o); const r = await L.send(); const u = new URL(r.headers.get('location')); return { code: u.searchParams.get('code'), u, k: L.k }; }
+  async function fullCode(o) { const L = await login(o); if (!L.send) throw new Error("Anmeldung: " + JSON.stringify(L).slice(0, 300)); const r = await L.send(); const u = new URL(r.headers.get('location')); return { code: u.searchParams.get('code'), u, k: L.k }; }
   const tokenReq = b => go('/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: C.FIXED_CLIENT_ID, redirect_uri: C.CLAUDE_REDIRECTS[0], resource: C.RESOURCE, ...b }) });
   async function tokens(o) { const { code, k } = await fullCode(o); const r = await tokenReq({ grant_type: 'authorization_code', code, code_verifier: k.v }); return r.json(); }
   const rpc = (tok, method, params, id = 1) => go('/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
@@ -486,6 +486,8 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     // vor der Kreuzfahrt-Zeit: nächste Reise; zwischen beiden: Roadtrip ist die nächste; danach: eingestellte Reise
     const c0 = clock; try {
       clock = Date.parse('2099-06-01T10:00:00Z'); RT = await tokens(); assert.match((await W(RT.access_token, 'reise_info', {})).t, new RegExp('\\[' + rid + '\\] – ohne Angabe gewählt: nächste Reise'));
+      // letzter Reiseabend westlich von Deutschland: in Berlin schon der 06.05., in UTC−5 noch der 05.05. → Kreuzfahrt läuft noch
+      clock = Date.parse('2099-05-06T03:00:00Z'); RT = await (await tokenReq({ grant_type: 'refresh_token', refresh_token: RT.refresh_token })).json(); assert.match((await W(RT.access_token, 'reise_info', {})).t, new RegExp('\\[' + id + '\\] – ohne Angabe gewählt: läuft gerade'));
       clock = Date.parse('2100-01-01T10:00:00Z'); RT = await tokens(); assert.match((await W(RT.access_token, 'reise_info', {})).t, new RegExp('\\[' + rid + '\\] – ohne Angabe gewählt: zuletzt vergangene Reise'));
     } finally { clock = c0 + 10e3; RT = await tokens(); WT = await tokens({ access: 'write' }); }
   });

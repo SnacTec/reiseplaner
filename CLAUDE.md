@@ -84,7 +84,8 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
   - Stufe 2b Reise-Entwurf (`draft.js`): `reise_format`, `reise_pruefen`, `reise_entwurf_speichern` → `config/kientwurf_<id>`;
     App: Einstellungen → Reisen „Entwurf von Claude“ (`kdRender`, `kdPreview`, `kdAccept` → `__checkTrip` + `__importTrip(o,true)`).
     Kopien von IMPORT-FORMAT.md, Beispielen und tripcheck.js in `functions/format/` über `node tools/dayplan-sync.js` (Test prüft).
-  - Alle Reisen: Werkzeug `reisen`, Feld `reise` (Kennung/Titel); ohne Angabe laufende → nächste → zuletzt vergangene (`pickTrip` in `functions/mcp/app.js`).
+  - Alle Reisen: Werkzeug `reisen`, Feld `reise` (Kennung/Titel); ohne Angabe laufende → nächste → zuletzt vergangene (`pickTrip` in `functions/mcp/app.js`; „läuft“ zeitzonenunabhängig UTC−12…+14, deutsche Zeit hat Vorrang).
+  - KI-Protokoll in der App: ein Aufruf = eine Zeile („und N weitere“, „Alle rückgängig“), bis 500 Einträge geladen.
   - Veranstalter-Ausflüge: `ausfluege`, `ausfluege_anlegen` (Liste je Tag, `exWriter` in write.js), `ausflug_loeschen` (einzeln oder alle eines Tages, nur auf Bitte);
     App: 🤖, `kiExUndo`, Listener auf `trips/<id>` → „Neu laden“; Fotos nur in der App (`exPhotoDlg`, `exPh`).
     App: Ausflüge anlegen/bearbeiten/löschen (`exEditDlg`, `exDelete`; Code-Wechsel nimmt Wahl und Foto mit).

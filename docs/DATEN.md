@@ -111,7 +111,7 @@ Fragen-Kennungen `k` kommen aus dem Inhalt (eigene Fragen: Frage + Antwort, Land
 - Einträge in Firestore: `trips/<id>/files/<fileId>` bzw. `trips/<id>/users/<uid>/files/<fileId>`:
   `{ title, cat (plan|ticket|hotel|flight|doc|misc), days:[Tag-Nummern], tv?:["out"|"back"] (An-/Abreise), path, name, type, size, thumb (kleines Vorschaubild als data-URL), ts, by, priv?, owner? }`
 - Große Bilder (> 1,2 MB) werden vor dem Hochladen auf 2400 px verkleinert (JPEG).
-- Offline: Dateien mit Tag-Zuordnung landen automatisch im Cache Storage `rp-files`; Bilder öffnen im eigenen Betrachter, andere Dateien im Programm des Handys.
+- Offline: Dateien mit Tag-Zuordnung landen automatisch im Cache Storage `rp-files` (bleibt bei App-Updates erhalten, `sw.js` `FILES`); Bilder öffnen im eigenen Betrachter, andere Dateien im Programm des Handys.
 - Test ohne Firebase: `window.__TEST_STORAGE = {put(path,blob,meta,prog), url(path), del(path)}` setzen.
 - Kosten: Blaze-Tarif (Budget-Warnung 1 €), Storage in der EU kostet Cent-Beträge.
 - **CORS** am Bucket ist nötig, damit die App Dateien selbst laden/offline speichern kann (`storage-cors.json`).
@@ -160,7 +160,7 @@ Die Reise-Kopie auf dem Gerät (IndexedDB) trägt `shipStamp` (drinksUpdated + L
 lädt der Lader neu, auch wenn sich das Reise-Dokument nicht geändert hat.
 **Orte je Ausflug:** `ports[Tag].ex[].orte = [{n, lat, lon}]` (App: „📍 Orte ›“, Konnektor: Suche nahe dem Hafen).
 **Ausflüge vom Konnektor:** `ports[Tag].ex[]` kann `ki:{uid, at, neu}` tragen (🤖); Protokoll `kilog` mit col `ex`, doc `<Tag>:<Code>`.
-**Ausflugsfotos aus der App:** wie beim Import `trips/<id>/photos/<Code>` `{c, d:"data:image/jpeg;base64,…"}` (≤ 700 kB).
+**Ausflugsfotos aus der App:** wie beim Import `trips/<id>/photos/<Code>` `{c, d:"data:image/jpeg;base64,…"}` (≤ 700 kB). Die App hört live auf `photos` (Fotos des anderen Handys); offline wird nicht auf die Bestätigung gewartet.
 
 **Reise-Entwürfe von Claude** (Stufe 2b, `functions/mcp/draft.js`): nur nach bestandener Prüfung (`tripcheck.js`), ohne Fotos, nur dokumentierte `trip`-Felder, `kul.maskRe` ≤ 300 Zeichen, Entwurf eines anderen Mitreisenden nicht ersetzbar,
 höchstens 900 kB, höchstens 3, nach 30 Tagen weg (`ttl` kann zusätzlich als Firestore-TTL-Feld eingerichtet werden).

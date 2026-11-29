@@ -12,7 +12,7 @@
   const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') };
   const tm = s => { const a = s.split(':'); return +a[0] * 60 + +a[1] };
   const MODE = { walk: 'zu Fuß', taxi: 'Taxi', tour: 'Taxi oder Mietwagen' };
-  function portWin(p) { const m = /(\d\d:\d\d)\D+(\d\d:\d\d)/.exec(p.times || ''); const a = m ? tm(m[1]) : 480, b = m ? tm(m[2]) : 1080; return { on: a + 30, off: b - 30, dep: b } }
+  function portWin(p) { const m = /(\d{1,2}:\d\d)\D+(\d{1,2}:\d\d)/.exec(p.times || ''); const a = m ? tm(m[1]) : 480, b = m ? tm(m[2]) : 1080; return { on: a + 30, off: b - 30, dep: b } }
   const hav = (a, b) => { const r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lon - a.lon); const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) };
   function leg(p, a, b) {
     if (!a || !b) { const g = (a || b).g; return { m: g.m, t: g.t, c: g.m === 'walk' ? 0 : g.c || 0, u: g.u } }
@@ -116,7 +116,7 @@
       const end = +m[1] * 60 + +m[2] - 30, s0 = st ? +st[1] * 60 + +st[2] : 0, now = N.min, left = end - now, hh = String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
       const pc = Math.max(0, Math.min(100, Math.round((now - s0) / Math.max(1, end - s0) * 100)));
       let cls = '', big, txt;
-      if (now < s0) { big = p.times.slice(0, 5); txt = 'Ankunft um ' + p.times.slice(0, 5) + ' Uhr Ortszeit' }
+      if (now < s0) { big = st[1].padStart(2, '0') + ':' + st[2]; txt = 'Ankunft um ' + big + ' Uhr Ortszeit' }
       else if (left > 0) { const h = Math.floor(left / 60), mi = left % 60; big = (h ? h + ':' + String(mi).padStart(2, '0') + ' h' : mi + ' Min'); txt = 'bis alle an Bord (' + hh + ' Uhr)'; cls = left <= 30 ? 'late' : left <= 60 ? 'warn' : '' }
       else { big = 'An Bord!'; txt = 'Alle-an-Bord-Zeit ' + hh + ' Uhr ist vorbei'; cls = 'late' }
       return { cls, big, txt, pc, sub: 'Ortszeit jetzt ' + N.hm + ' (' + tzTxt(tzOf(p)) + ') · maßgeblich ist die Bordzeit im Tagesprogramm' } }

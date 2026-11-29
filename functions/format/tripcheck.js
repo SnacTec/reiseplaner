@@ -81,6 +81,7 @@
         if (!WALK.includes(q.w)) { if (q.w != null) warn(`${Q}: "w" war ${JSON.stringify(q.w)}, wird zu "taxi" (erlaubt: ${WALK.join(', ')}).`); q.w = q.w == null ? 'taxi' : 'taxi'; }
         if (!q.id) { q.id = 't' + p.day + '_' + j; fix(`${Q}: Kennung "id" ergänzt.`); }
         if (ids.has(q.id)) err(`${Q}: "id" ${q.id} kommt an diesem Tag doppelt vor.`); ids.add(q.id);
+        if (q.km != null && !isNum(q.km)) { warn(`${Q}: "km" muss eine Zahl sein, wird neu berechnet.`); delete q.km; }
         if (isNum(p.lat) && isNum(q.lat)) { const k2 = km(p.lat, p.lon, q.lat, q.lon); if (q.km == null) q.km = k2; if (k2 > 150) warn(`${Q}: liegt ${k2} km vom Ort entfernt – Koordinaten prüfen.`); }
         if (!q.g || typeof q.g !== 'object') {
           const mode = q.w === 'walk' ? 'walk' : q.w === 'tour' ? 'tour' : 'taxi';
@@ -156,9 +157,10 @@
       if (t.ship !== s.id) { t.ship = s.id; fix('trip.ship auf ship.id gesetzt.'); }
       const sd = s.data || {};
       if (!Array.isArray(sd.dk)) err('ship.data.dk (Decks) muss eine Liste sein.');
-      else sd.dk.forEach((x, i) => { if (!Array.isArray(x) || !isNum(x[0]) || !Array.isArray(x[2])) return err(`ship.data.dk[${i}]: Format [Decknummer, "Deckname", [Orte…]].`);
+      else sd.dk.forEach((x, i) => { if (!Array.isArray(x) || !isNum(x[0]) || typeof x[1] !== 'string' || !Array.isArray(x[2])) return err(`ship.data.dk[${i}]: Format [Decknummer, "Deckname", [Orte…]].`);
         x[2].forEach((v, j) => { if (!Array.isArray(v) || !v[0] || !isNum(v[1]) || !DK.includes(v[2])) err(`Deck ${x[0]}, Ort ${j + 1}: Format ["Name", Position 0–100, Art (${DK.join('|')}), Seite −1…1, "Beschreibung"].`); }); });
       Object.entries(sd.cab || {}).forEach(([dk, str]) => { if (typeof str !== 'string' || !/^\d+,\d+,[01],-?\d+(;\d+,\d+,[01],-?\d+)*;?$/.test(str)) err(`ship.data.cab["${dk}"]: Format "Kabine,Position,Seite(0/1),Querlage;…".`); });
+      if (s.drinks == null) { s.drinks = { groups: [] }; fix('ship.drinks (Getränkekarte) fehlte – leere Karte angelegt.'); }
       if (s.drinks && !Array.isArray(s.drinks.groups)) err('ship.drinks.groups muss eine Liste sein.');
       else if (s.drinks) {
         const pk = s.drinks.paket;

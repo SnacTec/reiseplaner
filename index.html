@@ -24,10 +24,12 @@ b.innerHTML='<p>Lädt …</p><small></small><button type="button" hidden>Neu lad
 b.querySelector('button').onclick=function(){location.reload()};
 addEventListener('error',function(e){E.push((e.message||(e.target&&(e.target.src||e.target.href))||'Fehler')+(e.lineno?' (Z. '+e.lineno+')':''))},true);
 addEventListener('unhandledrejection',function(e){E.push('Promise: '+(e.reason&&(e.reason.code||e.reason.message)||e.reason))});
-window.__bootE=E;var iv=setInterval(function(){if(!de.classList.contains('boot')){clearInterval(iv);b.remove();return}var s=Math.round((Date.now()-t0)/1000);
+window.__bootE=E;var was=true;var iv=setInterval(function(){if(window.__appUp){clearInterval(iv);b.remove();return}
+/* Ladebildschirm auch nach der Anmeldeseite wieder zeigen (Klasse boot kommt zurück), bis die App läuft */
+var on=de.classList.contains('boot');b.hidden=!on;if(!on){was=false;return}if(!was){was=true;t0=Date.now();b.querySelector('button').hidden=true}var s=Math.round((Date.now()-t0)/1000);
 b.querySelector('small').textContent=s+' s · '+document.readyState+(window.firebase?' · FB':'')+(window.FIREBASE_CONFIG?' · CFG':'')+(E.length?' · '+E.slice(-3).join(' | '):'');
 if(s>=5)b.querySelector('button').hidden=false},500)})();</script>
-<style>html.boot body>*{visibility:hidden}#bootx{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;padding:20px;text-align:center;font:16px system-ui,sans-serif;color:#567;background:#f6efe0}#bootx p{margin:0}#bootx small{font-size:12px;opacity:.8;max-width:90%;word-break:break-word}#bootx button{font:inherit;padding:10px 18px;border-radius:12px;border:1px solid #cbbf9f;background:#fff;color:#13222c}html:not(.boot) #bootx{display:none}</style>
+<style>html.boot body>*{visibility:hidden}#bootx[hidden]{display:none}#bootx{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;padding:20px;text-align:center;font:16px system-ui,sans-serif;color:#567;background:#f6efe0}#bootx p{margin:0}#bootx small{font-size:12px;opacity:.8;max-width:90%;word-break:break-word}#bootx button{font:inherit;padding:10px 18px;border-radius:12px;border:1px solid #cbbf9f;background:#fff;color:#13222c}html:not(.boot) #bootx{display:none}</style>
 <script>(function(){try{var c=window.FIREBASE_CONFIG;if(!window.__SEED&&window.firebase&&c&&c.apiKey)document.documentElement.classList.add('gated')}catch(e){}})();</script>
 <style>
 html.gated body>*:not(#gate){visibility:hidden}
@@ -1214,12 +1216,13 @@ html[data-xmas] .hb.on{color:#14532d}
   async function importTrip(o,neu){
     const tr=neu?Object.fromEntries(['title','kind','start','end','tz','region','ship','operator','arrival','vehicle','look','special','seasons'].filter(k=>k in o.trip).map(k=>[k,o.trip[k]])):o.trip;
     const t=Object.assign({},tr,{json:JSON.stringify({ports:o.data.ports,maps:o.data.maps,route:o.data.route||null,kul:o.data.kul,quiz:o.data.quiz,info:o.data.info,notes:o.data.notes}),updated:Date.now()}),ref=db.collection('trips').doc(o.id);
+    // Schiff zuerst: scheitert es, ist noch keine halbe Reise angelegt
+    if(o.ship&&!(neu&&(await db.collection('ships').doc(o.ship.id).get({source:'server'})).exists))await db.collection('ships').doc(o.ship.id).set({name:o.ship.name,short:o.ship.short||'',deckNote:o.ship.deckNote||'',json:JSON.stringify(o.ship.data),drinks:JSON.stringify(o.ship.drinks||{groups:[]})});
     // Entwurf: Prüfen und Anlegen in einer Transaktion (tippen beide gleichzeitig, gewinnt einer, nichts wird überschrieben)
     if(neu)await db.runTransaction(async T=>{if((await T.get(ref)).exists)throw new Error('Eine Reise mit der Kennung „'+o.id+'“ gibt es schon – nichts überschrieben.');T.set(ref,t)});
     else await ref.set(t);
     ls('rp-trip',o.id);
     if(!neu)for(const [k,v] of Object.entries(o.photos||{}))await db.collection('trips').doc(o.id).collection('photos').doc(k.replace(/\//g,'_')).set({c:k,d:v});
-    if(o.ship&&!(neu&&(await db.collection('ships').doc(o.ship.id).get({source:'server'})).exists))await db.collection('ships').doc(o.ship.id).set({name:o.ship.name,short:o.ship.short||'',deckNote:o.ship.deckNote||'',json:JSON.stringify(o.ship.data),drinks:JSON.stringify(o.ship.drinks)});
     try{localStorage.setItem('rp-trip',o.id)}catch(e){}
   }
   window.__importTrip=importTrip;
@@ -1277,8 +1280,9 @@ html[data-xmas] .hb.on{color:#14532d}
     const tid=ls('rp-trip')||ls('rp-lasttrip');
     if(ls('rp-uid')&&tid&&!sessionStorage.getItem('rp-redir')){const T=await cget(tid);if(T&&T.id===tid){ungate();start(T)}}
     if(sessionStorage.getItem('rp-redir')){sessionStorage.removeItem('rp-redir');try{await Promise.race([auth.getRedirectResult(),new Promise(r=>setTimeout(r,8000))])}catch(e){}}
-    let first=true;
-    auth.onAuthStateChanged(u=>{if(!first)return;if(u){first=false;ls('rp-uid',u.uid);load()}else{ls('rp-uid',null);if(started)return;showLogin()}});
+    // je angemeldetem Konto einmal laden (auch nach „Anderes Konto wählen“ bei „Kein Zugriff“)
+    let cur=null;
+    auth.onAuthStateChanged(u=>{if(u){if(u.uid===cur)return;cur=u.uid;ls('rp-uid',u.uid);load()}else{cur=null;ls('rp-uid',null);if(started)return;showLogin()}});
   })();
 })();
 

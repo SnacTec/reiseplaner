@@ -14,7 +14,7 @@
   const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') };
   const tm = s => { const a = s.split(':'); return +a[0] * 60 + +a[1] };
   const MODE = { walk: 'zu Fuß', taxi: 'Taxi', tour: 'Taxi oder Mietwagen' };
-  function portWin(p) { const m = /(\d\d:\d\d)\D+(\d\d:\d\d)/.exec(p.times || ''); const a = m ? tm(m[1]) : 480, b = m ? tm(m[2]) : 1080; return { on: a + 30, off: b - 30, dep: b } }
+  function portWin(p) { const m = /(\d{1,2}:\d\d)\D+(\d{1,2}:\d\d)/.exec(p.times || ''); const a = m ? tm(m[1]) : 480, b = m ? tm(m[2]) : 1080; return { on: a + 30, off: b - 30, dep: b } }
   const hav = (a, b) => { const r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lon - a.lon); const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)) };
   function leg(p, a, b) {
     if (!a || !b) { const g = (a || b).g; return { m: g.m, t: g.t, c: g.m === 'walk' ? 0 : g.c || 0, u: g.u } }
@@ -118,7 +118,7 @@
       const end = +m[1] * 60 + +m[2] - 30, s0 = st ? +st[1] * 60 + +st[2] : 0, now = N.min, left = end - now, hh = String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
       const pc = Math.max(0, Math.min(100, Math.round((now - s0) / Math.max(1, end - s0) * 100)));
       let cls = '', big, txt;
-      if (now < s0) { big = p.times.slice(0, 5); txt = 'Ankunft um ' + p.times.slice(0, 5) + ' Uhr Ortszeit' }
+      if (now < s0) { big = st[1].padStart(2, '0') + ':' + st[2]; txt = 'Ankunft um ' + big + ' Uhr Ortszeit' }
       else if (left > 0) { const h = Math.floor(left / 60), mi = left % 60; big = (h ? h + ':' + String(mi).padStart(2, '0') + ' h' : mi + ' Min'); txt = 'bis alle an Bord (' + hh + ' Uhr)'; cls = left <= 30 ? 'late' : left <= 60 ? 'warn' : '' }
       else { big = 'An Bord!'; txt = 'Alle-an-Bord-Zeit ' + hh + ' Uhr ist vorbei'; cls = 'late' }
       return { cls, big, txt, pc, sub: 'Ortszeit jetzt ' + N.hm + ' (' + tzTxt(tzOf(p)) + ') · maßgeblich ist die Bordzeit im Tagesprogramm' } }
@@ -296,9 +296,9 @@ function fEditDlg(id){const f=FILES.find(x=>x.id===id);if(!f)return;const sel=fS
   <div class="btns"><button class="chip btn" type="submit">Speichern</button><button class="chip" type="button" data-close>Abbrechen</button><button class="chip del" type="button" id="fdel">Löschen</button></div></form>`,d=>{
     const fm=d.querySelector('#fef');fBindDays(d,sel);
     fm.onsubmit=ev=>{ev.preventDefault();fPut({...f,title:fm.t.value.trim()||f.title,cat:fm.c.value,...fSplit(sel)});closeDlg()};
-    d.querySelector('#fdel').onclick=()=>{const old={...f};if(f.pending)upOp('readwrite',st=>st.delete(f.id)).then(upCount);FILES=FILES.filter(x=>x.id!==f.id);fStore();if(TS.mode==='db'&&dbh)delDoc('files',f.id);closeDlg();fChanged();
+    d.querySelector('#fdel').onclick=async()=>{const old={...f};let qd=null;if(f.pending){qd=await upOp('readonly',st=>st.get(f.id));upOp('readwrite',st=>st.delete(f.id)).then(upCount)}FILES=FILES.filter(x=>x.id!==f.id);fStore();if(TS.mode==='db'&&dbh)delDoc('files',f.id);closeDlg();fChanged();
       let undone=false;const t=setTimeout(()=>{if(undone)return;const st=FST();if(st)st.del(old.path).catch(()=>{});caches.open(FCACHE).then(c=>c.delete(fCk(old))).catch(()=>{})},9000);
-      undoToast('„'+old.title+'“ gelöscht.',()=>{undone=true;clearTimeout(t);fPut(old)},8000)}})}
+      undoToast('„'+old.title+'“ gelöscht.',()=>{undone=true;clearTimeout(t);if(qd)upOp('readwrite',st=>st.put(qd)).then(()=>{upCount();fPut(old)});else fPut(old)},8000)}})}
 /* Öffnen: Bilder im eigenen Betrachter, alles andere im passenden Programm des Handys */
 let fv=null;
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
@@ -966,7 +966,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='28.11. · R124';
+const APP_VER='29.11. · R125';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -997,7 +997,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest&&e.target.c
   b.disabled=true;try{await aiReq(all?{all:true}:{id:b.dataset.aicx});undoToast(all?'Alle Verbindungen getrennt':'Verbindung getrennt',null,2500)}catch(x){undoToast('Trennen fehlgeschlagen – bitte erneut versuchen',null,3000)}aiLoad(el)},true);
 /* Änderungen durch KI (Claude-Konnektor Stufe 2a, functions/mcp/write.js): Protokoll trips/<id>/kilog {uid, at, tool, col, doc, before, after, txt, undone}.
    Rückgängig setzt den Stand vor der Änderung über die normalen Speicherwege der App (Plan, Aufgaben, Ausflüge, Abendessen). */
-async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(40).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
+async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(500).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
 const kiWho=u=>{const m=MEMBERS.find(x=>x.id===u);return m?m.n:''};
 const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h','pp'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
 function kiProj(L,x){if(!x)return null;if(L.col==='dinner'){const d=+L.doc;return {s:(x.skip||[]).includes(d),o:(x.ov||{})[d]||null}}const o={};(KIK[L.col]||[]).forEach(k=>o[k]=x[k]??null);return o}
@@ -1022,7 +1022,7 @@ function kiUndo(L){
   else if(L.col==='tasks'){if(B)tsPutTask({...B,id:L.doc});else tsDelTask(L.doc);renderPanel()}
   else if(L.col==='picks'){const k=(B||L.after).k;if(B)picks[k]=B.v;else delete picks[k];persistPicks();renderPanel();renderDays();updatePills()}
   else if(L.col==='ex'||L.col==='poi'||L.col==='portinfo'){kiExUndo(L);return true}
-  else if(L.col==='drink'){kiDrinkUndo(L);return true}
+  else if(L.col==='drink'){return kiDrinkUndo(L).then(()=>true)}
   else if(L.col==='dinner'){const d=+L.doc;DIN.skip=(DIN.skip||[]).filter(x=>x!==d);if(B&&(B.skip||[]).includes(d))DIN.skip.push(d);DIN.ov={...(DIN.ov||{})};if(B&&B.ov&&B.ov[d])DIN.ov[d]=B.ov[d];else delete DIN.ov[d];dinSave(true);dinRefresh()}
   else return false;
   if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail);
@@ -1051,9 +1051,11 @@ async function kiDrinkUndo(L){const [gn,sn,n]=String(L.doc).split('|'),B=L.befor
   if(dbh&&TS.mode==='db')dbh.collection('kilog').doc(L.id).set({undone:true,undoneAt:Date.now(),undoneBy:FBX.user?FBX.user.uid:''},{merge:true}).catch(tdFail)}
 function kiLogDlg(){openSheet('<div class="hd"><h3 style="margin:0">Änderungen durch KI</h3></div><div id="kil"><p class="src">wird geladen …</p></div><p class="src" style="margin:10px 0 0">Was Claude über den Konnektor eingetragen oder geändert hat. Einträge im Plan sind mit 🤖 markiert.</p>',async d=>{
   const el=d.querySelector('#kil');let L=[];
-  try{L=(await kiLogLoad()).slice().sort((a,b)=>(b.at-a.at)||((a.n||0)-(b.n||0))).slice(0,40)}catch(e){el.innerHTML='<p class="src">Gerade nicht abrufbar.</p>';return}
-  const draw=()=>{el.innerHTML=L.length?L.map((x,i)=>`<div class="aic"><div><span>${esc(x.txt||'Änderung')}</span><small class="src" style="display:block">${esc(aiDt(x.at))}${kiWho(x.uid)?' · Claude von '+esc(kiWho(x.uid)):''}${x.undone?' · rückgängig gemacht':''}</small></div>${x.undone?'':`<button class="chip" data-kiu="${i}">Rückgängig</button>`}</div>`).join(''):'<p class="src">Claude hat in dieser Reise noch nichts geändert.</p>';
-    el.querySelectorAll('[data-kiu]').forEach(b=>b.onclick=()=>{if(kiUndo(L[+b.dataset.kiu])){undoToast('Rückgängig gemacht',null,2500);draw()}})};
+  try{L=(await kiLogLoad()).slice().sort((a,b)=>(b.at-a.at)||((a.n||0)-(b.n||0)))}catch(e){el.innerHTML='<p class="src">Gerade nicht abrufbar.</p>';return}
+  // ein Aufruf von Claude (gleiche Zeit, Person, Werkzeug) = eine Zeile, auch wenn er viele Dinge geändert hat (z. B. 150 Getränke)
+  const G=[];L.forEach(x=>{const g=G[G.length-1];if(g&&g[0].at===x.at&&g[0].uid===x.uid&&g[0].tool===x.tool)g.push(x);else G.push([x])});G.splice(40);
+  const draw=()=>{el.innerHTML=G.length?G.map((g,i)=>{const x=g[0],open=g.filter(y=>!y.undone).length;return `<div class="aic"><div><span>${esc(x.txt||'Änderung')}${g.length>1?' <b>und '+(g.length-1)+' weitere</b>':''}</span><small class="src" style="display:block">${esc(aiDt(x.at))}${kiWho(x.uid)?' · Claude von '+esc(kiWho(x.uid)):''}${!open?' · rückgängig gemacht':open<g.length?' · teilweise rückgängig':''}</small></div>${open?`<button class="chip" data-kiu="${i}">${g.length>1?'Alle rückgängig':'Rückgängig'}</button>`:''}</div>`}).join(''):'<p class="src">Claude hat in dieser Reise noch nichts geändert.</p>';
+    el.querySelectorAll('[data-kiu]').forEach(b=>b.onclick=async()=>{b.disabled=true;let n=0;for(const y of G[+b.dataset.kiu]){if(y.undone)continue;try{if(await kiUndo(y))n++;else break}catch(e){break}}if(n)undoToast(n>1?n+' Änderungen rückgängig gemacht':'Rückgängig gemacht',null,2500);draw()})};
   draw()})}
 /* Entwürfe neuer Reisen von Claude (Stufe 2b, docs/MCP-PLAN.md 9.5): Einstellungen → Reisen.
    Übernehmen = derselbe Weg wie der Datei-Import (__checkTrip prüft erneut, dann __importTrip(o,true): nie überschreiben). */
@@ -1136,6 +1138,9 @@ async function tdInit(){
     sub('lists','lists');sub('tasks','tasks');sub('lists','lists',1);sub('tasks','tasks',1);favInit(db,fu.uid);memInit(db,fu.uid);upInit();fInit(db);sInit(db);tvInit(db);
     const mig=k=>{try{return localStorage.getItem('rp-'+TRIP_ID+'-mig-'+k)}catch(e){return '1'}},setMig=k=>{try{localStorage.setItem('rp-'+TRIP_ID+'-mig-'+k,'1')}catch(e){}};
     const rerender=()=>{planTipFix();renderTotals();renderDays();updatePills();mapSoon();const a=document.activeElement;if(!(a&&a.closest&&a.closest('#panel input,#panel textarea,#panel select')))renderPanel()};
+    // Ausflugsfotos des anderen Handys (trips/<id>/photos) – kommen sonst erst nach einer Änderung der Reise an
+    db.collection('photos').onSnapshot(s=>{if(s.metadata.fromCache||s.metadata.hasPendingWrites)return;const np={};s.docs.forEach(d=>{const x=d.data();if(x&&x.d)np[x.c||d.id]=x.d});
+      if(JSON.stringify(np)===JSON.stringify(D.photos||{}))return;D.photos=np;if(window.__dropCopy)window.__dropCopy(TRIP_ID);renderPanel();renderDays()},e=>fbReadErr(e));
     db.collection('picks').onSnapshot({includeMetadataChanges:true},s=>{if(s.metadata.fromCache)return;
       if(!s.docs.length&&!mig('picks')){setMig('picks');picksSync={};persistPicks();return}
       setMig('picks');const np={};s.docs.forEach(d=>{const x=d.data();if(x&&x.k!=null)np[x.k]=x.v});picksSync={...np};
@@ -1734,7 +1739,9 @@ async function exPhotoMake(file){const u=URL.createObjectURL(file);try{const im=
   for(let q=.82;;q-=.12){cv.width=Math.round(w*f);cv.height=Math.round(h*f);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);const d=cv.toDataURL('image/jpeg',Math.max(q,.4));
     if(d.length<=700e3)return d;if(q<=.46){f*=.75;q=.82+.12}}}finally{URL.revokeObjectURL(u)}}
 async function exPhotoPut(code,data){if(data)D.photos[code]=data;else delete D.photos[code];
-  if(FBX.on&&FBX.db&&!window.__TEST_TRIP){const ref=FBX.db.collection('photos').doc(String(code).replace(/\//g,'_'));await (data?ref.set({c:code,d:data}):ref.delete());if(window.__dropCopy)window.__dropCopy(TRIP_ID)}
+  if(FBX.on&&FBX.db&&!window.__TEST_TRIP){const ref=FBX.db.collection('photos').doc(String(code).replace(/\//g,'_')),w=data?ref.set({c:code,d:data}):ref.delete();
+    // offline bestätigt Firestore erst nach dem Hochladen – nicht darauf warten (wird nachgeholt), Fehler später melden
+    w.catch(e=>undoToast('Foto nicht gespeichert: '+(e.message||e),null,5000));await Promise.race([w,new Promise(r=>setTimeout(r,navigator.onLine===false?0:6000))]);if(window.__dropCopy)window.__dropCopy(TRIP_ID)}
   renderPanel();renderDays()}
 function exPhotoDlg(day,code){const ph=exPh(code);
   openSheet(`<div class="hd"><h3 style="margin:0">Foto zum Ausflug ${esc(code)}</h3></div>
@@ -2021,6 +2028,7 @@ function mapPins(items){
 var MAPMARK=null;
 var mapT=0;function mapSoon(){if(mapT)return;mapT=requestAnimationFrame(()=>{mapT=0;try{if(!M)return;const p=sel!=null?byDay(sel):null;drawMain(pm(p)?p:null,true)}catch(e){}})}
 /* Infofenster für einen Tipp (gleicher Aufbau wie bei OpenStreetMap-Orten) */
+const kmTxt=k=>{k=+k;return !isFinite(k)?'?':k<0.1?'unter 0,1':String(k).replace('.',',')};
 function tipDlg(day,i){const P=byDay(day),q=P&&(P.pois||[])[i];if(!q)return;const c=CAT[tipCat(q)],w=WALK[q.w];
   const tgt=sel!=null&&byDay(sel)?sel:day,T=byDay(tgt),same=tgt===day;
   // schon im Plan? (am eigenen Tag als Tipp oder an einem anderen Tag als eigener Eintrag mit gleicher Lage)
@@ -2029,7 +2037,7 @@ function tipDlg(day,i){const P=byDay(day),q=P&&(P.pois||[])[i];if(!q)return;cons
     if(d===day&&!(plan[d]||[]).some(s=>!s.x&&s.i===i))planAdd(P,i);else{(plan[d]=plan[d]||[]).push({x:1,n:q.n,lat:q.lat,lon:q.lon,s:Math.max(5,(q.g&&q.g.s)||60),t:0,at:'',note:''});savePlan();refreshPlan(X)}
     undoToast(`„${q.n}“ zu Tag ${d} hinzugefügt.`,u)};
   openSheet(`<div class="hd"><h3 style="margin:0">${esc(q.n)}<small class="hds">${same?`Tipp · Tag ${P.day} · ${esc(fmtDate(P.date))} · ${esc(P.name)}`:`Tipp aus Tag ${P.day} · ${esc(P.name)}`}</small></h3></div>
-  <p style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag" style="background:${c.c};color:#fff">${tipIcon(q)} ${esc(TYPES[q.t][0])}</span>${w?`<span class="tag ${w[1]}">${w[0]}</span>`:''}<span class="tag">${q.km<0.1?'unter 0,1':String(q.km).replace('.',',')} km vom Hafen</span></p>
+  <p style="margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap"><span class="tag" style="background:${c.c};color:#fff">${tipIcon(q)} ${esc(TYPES[q.t][0])}</span>${w?`<span class="tag ${w[1]}">${w[0]}</span>`:''}<span class="tag">${kmTxt(q.km)} km vom Hafen</span></p>
   <p style="margin:0 0 8px">${esc(q.d||'')}</p>${q.g?`<p class="src" style="margin:0">${esc(MODE[q.g.m])} ca. ${q.g.t} Min ab Pier${q.g.o?' · '+esc(q.g.o):''}</p>`:''}
   ${where.length?`<p style="margin:10px 0 0;font-weight:600;color:var(--plan)">★ Im Tagesplan von Tag ${[...new Set(where.map(x=>x.d))].join(', ')}</p>`:''}
   <div class="btns bar"><button class="chip btn" id="tpadd">${where.some(x=>x.d===tgt)?'+ Noch einmal zu Tag '+tgt:same?'+ Zum Tagesplan':'+ Zu Tag '+tgt+' hinzufügen'}</button><button class="chip" id="tpoth">Anderer Tag …</button>${where.some(x=>x.d===tgt)?`<button class="chip del" id="tprm" style="margin-left:auto">Aus Tag ${tgt} entfernen</button>`:''}</div>
@@ -2529,7 +2537,7 @@ function portPanel(p){
     const list=p.pois.map((q,i)=>({q,i})).filter(({q})=>OSM.f.has(tipCat(q)));
     if(!list.length)return '<p class="empty">Alle Kategorien sind abgewählt. Über „Orte auf der Karte“ (📍 rechts an der Karte) wieder einschalten.</p>';
     return list.map(({q,i})=>{const w=WALK[q.w];
-      return `<div class="card" id="poi${i}" data-i="${i}"><div class="row"><span class="badge ic" style="--c:${CAT[tipCat(q)].c}">${tipIcon(q)}</span><div style="min-width:0"><h4>${q.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${esc(q.n)}</h4><div class="tags"><span class="tag">${TYPES[q.t][0]}</span>${w?`<span class="tag ${w[1]}">${w[0]}</span>`:''}<span class="tag">Luftlinie ${q.km<0.1?'unter 0,1':String(q.km).replace('.',',')} km${q.ca?' (Lage ungefähr)':''}</span></div></div></div><p>${esc(q.d)}</p>${q.g?`<p class="src" style="margin:0 0 2px">${esc(MODE[q.g.m])} ca. ${q.g.t} Min ab Pier${q.g.o?' · '+esc(q.g.o):''}</p>`:''}<div class="acts">${q.g?`<button class="lnk" data-add="${i}">${(plan[p.day]||[]).some(s=>s.i===i)?'✓ Im Tagesplan':'+ Zum Tagesplan'}</button>`:''}<a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${q.lat},${q.lon}" target="_blank" rel="noopener">In Karten-App öffnen ›</a>${q.ex?`<button class="lnk" data-ex="${esc(q.ex)}">Ausflug ${esc(q.ex)} ›</button>`:''}</div></div>`}).join('');
+      return `<div class="card" id="poi${i}" data-i="${i}"><div class="row"><span class="badge ic" style="--c:${CAT[tipCat(q)].c}">${tipIcon(q)}</span><div style="min-width:0"><h4>${q.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${esc(q.n)}</h4><div class="tags"><span class="tag">${TYPES[q.t][0]}</span>${w?`<span class="tag ${w[1]}">${w[0]}</span>`:''}<span class="tag">Luftlinie ${kmTxt(q.km)} km${q.ca?' (Lage ungefähr)':''}</span></div></div></div><p>${esc(q.d)}</p>${q.g?`<p class="src" style="margin:0 0 2px">${esc(MODE[q.g.m])} ca. ${q.g.t} Min ab Pier${q.g.o?' · '+esc(q.g.o):''}</p>`:''}<div class="acts">${q.g?`<button class="lnk" data-add="${i}">${(plan[p.day]||[]).some(s=>s.i===i)?'✓ Im Tagesplan':'+ Zum Tagesplan'}</button>`:''}<a class="lnk" href="https://www.google.com/maps/search/?api=1&query=${q.lat},${q.lon}" target="_blank" rel="noopener">In Karten-App öffnen ›</a>${q.ex?`<button class="lnk" data-ex="${esc(q.ex)}">Ausflug ${esc(q.ex)} ›</button>`:''}</div></div>`}).join('');
   };
   const exTab=()=>{
     const add=`<div class="acts" style="margin:0 0 8px"><button type="button" class="lnk" data-exnew="${p.day}">+ Ausflug</button></div>`;
@@ -3291,7 +3299,7 @@ function deckDlg(){
         box.querySelector('#dkcx').onclick=cabLine;
         i.addEventListener('keydown',e=>{if(e.key==='Enter')box.querySelector('#dkcs').click()})}};
     const stack=()=>`<div class="dkprof" role="tablist" aria-label="Deck wählen">${SHIP.dk.map(([n,nm])=>{const w=n>=12?62:n>=9?82:n<=2?90:100;const c=myCab(),ci=c&&cabMap().get(c);
-      return `<button class="dkpr${n===deckSel?' on':''}" data-dk="${n}" style="width:${w}%" aria-label="Deck ${n} ${nm}"><b>${n}</b>${ci&&ci.d===n?'<em>★</em>':''}</button>`}).join('')}</div>`;
+      return `<button class="dkpr${n===deckSel?' on':''}" data-dk="${n}" style="width:${w}%" aria-label="Deck ${+n} ${esc(nm)}"><b>${n}</b>${ci&&ci.d===n?'<em>★</em>':''}</button>`}).join('')}</div>`;
     const deckList=(n,h)=>{const L=dkNums(n);if(!L.length)return `<p class="src" style="margin:8px 0">Nur Kabinen (${deckRange(n)}).</p>`;
       return ['Vorne','Mitte','Hinten'].map(sec=>{const G=L.filter(o=>dkSecTxt(o.v[1])===sec);return G.length?`<div class="dkgrp"><h5>${sec}</h5>${G.map(o=>`<button class="dkli${h===o.i?' on':''}" data-dv="${o.i}"><span class="dknb">${o.n}</span><span class="dkic">${DKIND[o.v[2]][0]}</span><span class="dktx"><b>${esc(o.v[0])}</b><small>${sideTxt(o.v[3]||0)}</small>${h===o.i&&o.v[4]?`<span class="dkdesc">${esc(o.v[4])}</span>`:''}</span><span class="dkgo" data-addv="${n}|${o.i}" role="button" aria-label="Zum Tagesplan">+ Tagesplan</span><span class="dkgo" data-way="${n}|${o.i}" role="button" aria-label="Weg dorthin">Weg ›</span></button>`).join('')}</div>`:''}).join('')};
     const summary=n=>{const V=deckOf(n)[2],k=[...new Set(V.map(v=>DKIND[v[2]][1]).filter(Boolean))];return k.length?k.slice(0,5).join(', '):(SHIP.cab[n]?'Kabinen':'')};
@@ -3300,7 +3308,7 @@ function deckDlg(){
     function render(autoRoute){
       d.querySelectorAll('[data-dkt]').forEach(b=>b.setAttribute('aria-selected',b.dataset.dkt===dkTab));
       if(dkTab==='decks'){const dk=deckOf(deckSel);
-        body.innerHTML=`<div class="dkhead"><h4>Deck ${dk[0]} · ${dk[1]}</h4><p class="src">${esc(summary(deckSel))}</p></div>
+        body.innerHTML=`<div class="dkhead"><h4>Deck ${+dk[0]} · ${esc(dk[1])}</h4><p class="src">${esc(summary(deckSel))}</p></div>
         <div class="dkmain"><div class="dkdraw"><button class="dkbigb" id="dkbig" aria-label="Deck groß ansehen">⤢ Groß</button>${deckSvg(deckSel,{hl})}<div id="dkcinfo" class="dkcinfo">${SHIP.cab[deckSel]?`Kabinen ${deckRange(deckSel)} · zum Anzeigen antippen`:''}</div></div>${stack()}<div class="dklist2">${deckList(deckSel,hl)}</div></div>
         <p class="src" style="margin:12px 0 0">Ort antippen zeigt eine kurze Beschreibung (eigene Zusammenfassung öffentlicher Angaben, ohne Gewähr; Öffnungszeiten im Tagesprogramm). Eigene vereinfachte Darstellung nach dem Katalog-Deckplan. Lage ungefähr. Gerade Kabinennummern links (Backbord), ungerade rechts (Steuerbord). Kein Deck 13.</p>`;
         body.querySelectorAll('[data-dk]').forEach(b=>b.onclick=()=>{deckSel=+b.dataset.dk;hl=null;render()});
@@ -3673,7 +3681,7 @@ shareCheck();
 // „Bearbeiten ›“ bei einer anderen Reise: nach dem Öffnen gleich das Bearbeiten starten
 try{if(sessionStorage.getItem('rp-edit-next')===TRIP_ID){sessionStorage.removeItem('rp-edit-next');setTimeout(()=>{if(typeof editOpen==='function')editOpen()},400)}}catch(e){}
 {const sb=document.getElementById('syncb');if(sb)sb.onclick=syncDlg;syncDraw()}
-navMark();document.documentElement.classList.remove('boot');
+navMark();document.documentElement.classList.remove('boot');window.__appUp=1;
 (function(){const b=document.getElementById('fsb');if(!b)return;const de=document.documentElement;
   if(!de.requestFullscreen&&!de.webkitRequestFullscreen){b.hidden=true;return}
   b.onclick=()=>{try{if(document.fullscreenElement){document.exitFullscreen()}else{const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);if(r&&r.catch)r.catch(()=>{b.title='Vollbild hier nicht erlaubt – Seite im Browser öffnen und „Zum Startbildschirm hinzufügen“ wählen'})}}catch(e){}}})();

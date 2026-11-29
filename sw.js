@@ -1,11 +1,12 @@
 // Service Worker: App offline verfügbar machen.
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen.
-const VERSION = 'v123';
+const VERSION = 'v124';
 const APP = 'rp-app-' + VERSION;
 const LIB = 'rp-lib-v1';     // Firebase-SDK und Schriften (versioniert, ändern sich nicht)
 const TILES = 'rp-tiles-v1';
 const PLACES = 'rp-places-v1'; // Ortsliste (GeoNames) für die Offline-Suche, wird im Hintergrund geladen // Kartenkacheln (v1: CARTO mit Wasserzeichen, v2: undurchsichtige Antworten)
 const TILE_MAX = 3000;
+const FILES = 'rp-files';   // Reise-Dateien (app.js FCACHE) – bleibt bei Updates erhalten
 
 const SHELL = ['./', 'app.js', 'firebase-config.js', 'manifest.webmanifest', 'mapgen.js', 'world.json', 'wizard.js', 'editor.js', 'tzlookup.js', 'airports.txt', 'tripcheck.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
@@ -24,7 +25,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys())
-      if (k.startsWith('rp-') && ![APP, LIB, TILES, PLACES].includes(k)) await caches.delete(k);
+      if (k.startsWith('rp-') && ![APP, LIB, TILES, PLACES, FILES].includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
 });

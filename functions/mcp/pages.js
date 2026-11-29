@@ -19,12 +19,12 @@ const error = msg => shell('Reiseplaner – Anmeldung', `<h1>Reiseplaner</h1><p>
 const consent = ({ id, csrf, email, client }) => shell('Reiseplaner – Zugriff erlauben', `<h1>Zugriff erlauben?</h1>
 <p><b>${esc(client)}</b> möchte auf deinen Reiseplan zugreifen.</p>
 <ul><li>Angemeldet als <b>${esc(email)}</b></li><li>Reisen: alle Reisen im Reiseplaner (ohne Angabe die laufende bzw. nächste)</li>
-<li>Lesen: Tage, Orte, Zeiten, Einträge (mit Notizen), Ausflüge, Abendessen, Tipps, gemeinsame ToDos, Dateinamen der Mappe</li>
-<li>Nie: Sitzplätze, Buchungsnummern, Kabinen-/Tischnummer, Adressen, eure Namen und E-Mail-Adressen, Dateiinhalte, private Listen</li></ul>
+<li>Lesen: Tage, Orte, Zeiten, Einträge (mit Notizen), Ausflüge, Abendessen, Tipps, Getränkekarte, gemeinsame ToDos (mit Vornamen, wem eine Aufgabe zugeteilt ist), Dateinamen der Mappe</li>
+<li>Nie: Sitzplätze, Buchungsnummern, Kabinen-/Tischnummer, Adressen, E-Mail-Adressen, Dateiinhalte, private Listen</li></ul>
 <form method="post" action="/authorize/complete"><input type="hidden" name="req" value="${esc(id)}"><input type="hidden" name="csrf" value="${esc(csrf)}">
 <fieldset class="r"><legend>Was darf Claude?</legend>
 <label><input type="radio" name="access" value="read" checked> <b>Nur lesen</b></label>
-<label><input type="radio" name="access" value="write"> <b>Lesen und eintragen</b><small>Einträge im Tagesplan anlegen/ändern, gemeinsame ToDos, Abendessen, Ausflugswahl. Jede Änderung ist in der App mit 🤖 markiert und lässt sich rückgängig machen. Nie: Reisen löschen, Stationen, An-/Abreise, Dateien.</small></label></fieldset>
+<label><input type="radio" name="access" value="write"> <b>Lesen und eintragen</b><small>Einträge im Tagesplan anlegen/ändern, gemeinsame ToDos, Abendessen, Ausflugswahl, Veranstalter-Ausflüge, „Über den Ort“ und Tipps, Getränkekarte, Entwürfe neuer Reisen (übernommen erst in der App). Jede Änderung ist in der App mit 🤖 markiert und lässt sich rückgängig machen. Nie: Reisen löschen, Stationen, An-/Abreise, Dateien.</small></label></fieldset>
 <p class="w">Nur fortfahren, wenn du <b>gerade selbst</b> in Claude auf „Verbinden“ getippt hast.</p>
 <p class="m">Was Claude liest, landet in deinem Claude-Verlauf bei Anthropic. Trennen jederzeit in Claude oder in der Reise-App (Einstellungen → Konto).</p>
 <div class="b"><button class="p" name="decision" value="allow" type="submit">Erlauben</button><button name="decision" value="deny" type="submit">Ablehnen</button></div></form>`);

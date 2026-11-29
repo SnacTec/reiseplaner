@@ -132,8 +132,11 @@ function createApp(deps) {
     if (want) { const q = nrm(want), a = L.find(x => x.id === want) ? [L.find(x => x.id === want)] : L.filter(x => nrm(x.title) === q).length ? L.filter(x => nrm(x.title) === q) : L.filter(x => nrm(x.title).includes(q) || x.id.includes(q));
       if (a.length === 1) return { trip: a[0], today };
       return { e: a.length ? `Mehrere Reisen passen zu „${U.clean(want, 60)}“: ${a.map(x => `„${U.clean(x.title, 60)}“ [${x.id}]`).join(', ')}. Bitte die Kennung angeben.` : `Eine Reise „${U.clean(want, 60)}“ gibt es nicht. Reisen: ${list() || 'keine'}.` }; }
-    const run = L.filter(x => x.start && x.end && x.start <= today && today <= x.end);
-    if (run.length) return { trip: run[run.length - 1], today, why: 'läuft gerade' };
+    // „läuft“ unabhängig von der Zeitzone der Reise: irgendwo auf der Welt ist schon/noch ein Reisetag (UTC−12 … UTC+14);
+    // passt die deutsche Zeit, hat diese Reise Vorrang (z. B. Abreise- und Anreisetag zweier Reisen)
+    const dIn = h => new Date(t + h * 3600e3).toISOString().slice(0, 10), west = dIn(-12), east = dIn(14);
+    const run = L.filter(x => x.start && x.end && x.start <= east && west <= x.end), exact = run.filter(x => x.start <= today && today <= x.end);
+    if (run.length) return { trip: (exact.length ? exact : run)[(exact.length ? exact : run).length - 1], today, why: 'läuft gerade' };
     const next = L.filter(x => x.start > today); if (next.length) return { trip: next[0], today, why: 'nächste Reise' };
     const past = L.slice().sort((a, b) => (a.end || '').localeCompare(b.end || '')); return { trip: past[past.length - 1] || null, today, why: 'zuletzt vergangene Reise' };
   }

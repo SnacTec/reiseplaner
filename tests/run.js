@@ -19,6 +19,19 @@ test('import: Fehler werden erkannt', async () => {
   const r = H.tripCheck(o); ok(!r.ok && r.errors.length >= 4, 'erwartet ≥ 4 Fehler, bekommen: ' + r.errors.length);
 });
 
+test('import: Paket A – Tipp-km nur als Zahl, Deckname als Text, Kreuzfahrt ohne Getränkekarte', async () => {
+  const o = H.trip('kreuzfahrt'); const q = o.data.ports[1].pois[0]; q.km = '<img src=x onerror=alert(1)>'; delete o.ship.drinks;
+  const r = H.tripCheck(o); ok(r.ok, r.errors.join('; ')); ok(typeof r.trip.data.ports[1].pois[0].km === 'number', 'km neu berechnet'); ok(Array.isArray(r.trip.ship.drinks.groups), 'leere Getränkekarte');
+  const o2 = H.trip('kreuzfahrt'); o2.ship.data.dk[0][1] = { x: 1 }; ok(!H.tripCheck(o2).ok, 'Deckname kein Text');
+});
+test('service worker: Reise-Dateien (rp-files) überleben ein Update', async () => {
+  const s = fs.readFileSync(path.join(H.ROOT, 'sw.js'), 'utf8'), a = fs.readFileSync(path.join(H.ROOT, 'app.js'), 'utf8');
+  ok(/FCACHE='rp-files'/.test(a) && /const FILES = 'rp-files'/.test(s) && /\[APP, LIB, TILES, PLACES, FILES\]/.test(s), 'rp-files fehlt in der Liste der erhaltenen Caches');
+});
+test('liegezeit: einstellige Stunde („7:00–16:00“) – Tagesplan und alle an Bord', async () => {
+  const w = require(path.join(H.ROOT, 'dayplan.js')).portWin({ times: '7:00–16:00' }); ok(w.dep === 960 && w.on === 450, JSON.stringify(w));
+});
+
 /* ---------- Alle Ansichten ohne Fehler (Handy und PC, Kreuzfahrt und Roadtrip) ---------- */
 for (const [label, opt] of [['Handy', { device: 'Pixel 7' }], ['PC', { viewport: { width: 1440, height: 900 } }], ['Handy dunkel', { device: 'Pixel 7', dark: true }]])
   for (const name of ['kreuzfahrt', 'roadtrip'])
@@ -428,6 +441,22 @@ test('getränkepaket aus den Daten: Legende/Schild ohne festen Namen, ohne Paket
   ok(r === undefined, 'Paket-Rückgängig');
   await p.evaluate(() => DRINKS.groups.forEach(g => g.secs.forEach(s => s.items.forEach(i => delete i.pp))));
   r = await leg(); ok(/im Getränkepaket enthalten/.test(r.t) && !/nur /.test(r.t) && !r.pk3.length, 'ohne Paketpreis: ' + r.t.slice(0, 300));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
+test('sicherheit: Tipp-km und Deckname werden nicht als HTML ausgeführt; KI-Protokoll bündelt einen Aufruf („Alle rückgängig“)', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'); t.data.ports[1].pois[0].km = '<img id=xss1 src=x>'; t.ship.data.dk[0][1] = '<img id=xss2 src=x>';
+  const p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(() => tipDlg(2, 0)); await p.waitForTimeout(300);
+  ok(!(await p.evaluate(() => !!document.querySelector('#xss1'))) && /km vom/.test(await p.innerText('#dlg')), 'Tipp-km als HTML');
+  await H.go(p, base, '#tag-2'); await p.evaluate(() => { deckSel = SHIP.dk[0][0]; deckDlg(); }); await p.waitForTimeout(400);
+  ok(!(await p.evaluate(() => !!document.querySelector('#xss2'))), 'Deckname als HTML');
+  await H.go(p, base, '#tag-2'); await p.evaluate(() => { const now = Date.now(), g = DRINKS.groups[0], s = g.secs[0];
+    window.__TEST_KILOG = s.items.map((x, i) => ({ id: 'd' + i, uid: 'u1', at: now, tool: 'getraenke_loeschen', col: 'drink', doc: g.n + '|' + s.n + '|' + x.n, before: { ...x }, after: null, txt: 'Getränk „' + x.n + '“ gelöscht' }));
+    s.items = []; }); await p.evaluate(() => kiLogDlg()); await p.waitForTimeout(500);
+  const txt = await p.innerText('#kil'); ok(/und 1 weitere/.test(txt) && /Alle rückgängig/.test(txt), 'Gruppe fehlt: ' + txt);
+  await p.click('#kil [data-kiu="0"]'); await p.waitForTimeout(400);
+  ok((await p.evaluate(() => DRINKS.groups[0].secs[0].items.length)) === 2, 'nicht alle zurück');
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
