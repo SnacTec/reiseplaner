@@ -1,6 +1,6 @@
 /* Stufe 2a: Claude trägt in eine Reise ein (gewählt per Feld „reise“ bzw. nach Datum) (Plan: docs/MCP-PLAN.md, Abschnitt 9).
  * Gleiches Datenformat wie die App (app.js: addPointDlg/persistPlan, tsPutTask, dinSave, persistPicks):
- *   trips/<id>/planitems/<eid>  {d, o, x:1, n, s, t, at, note, lat?, lon?, addr?, osm?, dk?, dv?, rep?, ki}
+ *   trips/<id>/planitems/<eid>  {d, o, x:1, n, s, t, at, note, lat?, lon?, addr?, osm?, dk?, dv?, rep?, ki, orte?: [{id, n, lat?, lon?, a?, note?, ok?}]}
  *   trips/<id>/tasks/<tid>      {ts, done, text, who, due, list, note, subs, ki}   (nur gemeinsame Listen)
  *   trips/<id>/plandays/meta    {dinner:{… skip:[Tage], ov:{Tag: "HH:MM"}}}
  *   trips/<id>/picks/p_<d>_<c>  {k:"<d>:<c>", v:true|false}
@@ -62,6 +62,24 @@ function writer(W) {
     const x = near[0];
     return { loc: { lat: +(+x.lat).toFixed(6), lon: +(+x.lon).toFixed(6), osm: '', ...(x.addr ? { addr: clean(x.addr, 120) } : {}) }, txt: `Ort automatisch gesucht: ${clean(x.name, 60)}${x.addr ? ', ' + clean(x.addr, 80) : ''} – bitte in der App prüfen` };
   }
+  /* Orte innerhalb eines Eintrags (it.orte, wie in der App): Lage nahe dem Eintrag bzw. der Station suchen, ≤ 200 km;
+     gleichnamige bisherige Orte behalten Kennung, Abhaken und Lage (dann keine neue Suche) */
+  async function orteOf(list, p, near, old) {
+    const O = Array.isArray(old) ? old : [], out = [], miss = []; let down = false; const ctr = near && isFinite(near.lat) ? near : p.lat != null ? { lat: p.lat, lon: p.lon } : null;
+    for (const x of list.slice(0, 30)) {
+      const n = clean(x.name, 80); if (!n) continue; const prev = O.find(o => o && nrm(o.n) === nrm(n)), o = { id: prev && prev.id || nid('o'), n };
+      if (x.notiz != null ? clean(x.notiz, 120) : prev && prev.note) o.note = x.notiz != null ? clean(x.notiz, 120) : prev.note;
+      if (x.gesehen != null ? x.gesehen : prev && prev.ok) o.ok = 1;
+      if (prev && prev.lat != null && x.suche == null) { o.lat = prev.lat; o.lon = prev.lon; if (prev.a) o.a = prev.a; if (prev.gurl) o.gurl = prev.gurl; }
+      else if (ctr && !down) { const q = clean(x.suche || n, 100); let R = [];
+        try { R = await W.geo(q, ctr); } catch (e) { down = true; }
+        const hit = (R || []).find(r => r && isFinite(r.lat) && isFinite(r.lon) && RPDP.hav(ctr, r) <= 200);
+        if (hit) { o.lat = +(+hit.lat).toFixed(6); o.lon = +(+hit.lon).toFixed(6); if (hit.addr) o.a = clean(hit.addr, 160); } else miss.push(n); }
+      else miss.push(n);
+      out.push(o);
+    }
+    return { orte: out, txt: out.length ? `Orte: ${out.length}` + (miss.length ? ` – ohne Lage (${down ? 'Ortssuche nicht erreichbar' : 'nicht gefunden'}): ${miss.slice(0, 10).map(m => '„' + m + '“').join(', ')}, in der App ergänzen` : ' – Lage jeweils automatisch gesucht, bitte in der App prüfen') : 'Orte entfernt' };
+  }
   // Überschneidungen wie in der App (nur bei fester Uhrzeit)
   function conflicts(days, a0, s, skipId) {
     return days.map(d => { const p = dayOf(d), r = X.dp.calc(p).rows.find(r => r.a != null && !r.skip && !(r.s && r.s.id === skipId) && r.a < a0 + s && (r.b != null ? r.b : r.a + (r.st || 60)) > a0);
@@ -91,27 +109,30 @@ function writer(W) {
       const skip = new Set(a.ueberschneidung === 'auslassen' ? conf.map(c => c.day) : []), use = days.filter(d => !skip.has(d));
       if (!use.length) return 'Nichts gespeichert – an allen Tagen gibt es eine Überschneidung.';
       const pl = a.ort ? await place(p, a.ort) : null, rid = use.length > 1 ? nid('r') : null, out = [], ops = [];
+      const OR = a.orte && a.orte.length ? await orteOf(a.orte, p, pl && pl.loc.lat != null ? pl.loc : null, null) : null;
       for (const d of use) {
-        const q = dayOf(d), id = nid('e'), doc = { ...it, t: q.kind === 'port' ? it.t : 0, ...(pl ? pl.loc : {}), ...(rid ? { rep: rid } : {}), ki: ki(true), d, o: nextO(d) };
+        const q = dayOf(d), id = nid('e'), doc = { ...it, t: q.kind === 'port' ? it.t : 0, ...(pl ? pl.loc : {}), ...(OR && OR.orte.length ? { orte: OR.orte } : {}), ...(rid ? { rep: rid } : {}), ki: ki(true), d, o: nextO(d) };
         if (q.kind === 'sea' && doc.lat != null) { delete doc.lat; delete doc.lon; delete doc.addr; delete doc.osm; }
         ops.push([base + 'planitems/' + id, doc], logDoc('eintrag_anlegen', 'planitems', id, null, doc, `Eintrag „${it.n}“ an Tag ${d} angelegt`));
         (v.plan[d] = v.plan[d] || []).push({ ...doc, id }); out.push(`${line(d, doc)} [${id}]`);
       }
       if (!v.metaV2) ops.push([base + 'plandays/meta', { planV2: true }, true]);   // neue Reise: Format vermerken wie die App
       await S.txn(async T => { ops.forEach(([k, x, m]) => T.set(k, x, m)); });   // alles oder nichts
-      return `Gespeichert (${out.length} ${out.length === 1 ? 'Eintrag' : 'Einträge'}):\n` + out.join('\n') + (pl ? '\n' + pl.txt : '') + (skip.size ? `\nAusgelassen wegen Überschneidung: ${confTxt(conf)}` : '');
+      return `Gespeichert (${out.length} ${out.length === 1 ? 'Eintrag' : 'Einträge'}):\n` + out.join('\n') + (pl ? '\n' + pl.txt : '') + (OR ? '\n' + OR.txt : '') + (skip.size ? `\nAusgelassen wegen Überschneidung: ${confTxt(conf)}` : '');
     },
 
     async eintrag_aendern(a) {
       needV2(); const { day, it } = find(a.id); if (!it.x) fail('Das ist ein Tipp aus dem Reiseführer – bitte in der App ändern (dort „Aus dem Plan entfernen“ bzw. Uhrzeit setzen).');
       const key = base + 'planitems/' + a.id, f = fields(a), nd = a.tag != null ? dayOf(a.tag).day : day, p = dayOf(nd);
       const pl = a.ort != null && a.ort !== '' ? await place(p, a.ort) : null, LOC = ['lat', 'lon', 'addr', 'osm', 'gurl', 'dk', 'dv'];
+      const OR = a.orte != null ? await orteOf(a.orte, p, pl && pl.loc.lat != null ? pl.loc : it.lat != null ? { lat: it.lat, lon: it.lon } : null, it.orte) : null;
       // feldgenau: nur geänderte Felder schreiben (gleichzeitige Änderungen in der App an anderen Feldern bleiben erhalten)
       const r = await S.txn(async T => {
         const cur = await T.get(key); if (!cur) return { e: 'Diesen Eintrag gibt es nicht (mehr).' };
         const nx = { ...cur, ...f, d: nd };
         if (nd !== day) { nx.o = nextO(nd); if (p.kind !== 'port') nx.t = 0; }
         if (a.ort != null) { LOC.forEach(k => delete nx[k]); if (pl) Object.assign(nx, pl.loc); }
+        if (OR) { if (OR.orte.length) nx.orte = OR.orte; else delete nx.orte; }
         if (p.kind === 'sea' && nx.lat != null) return { e: 'Auf See gehen nur Orte an Bord.' };
         nx.ki = ki(cur.ki && cur.ki.neu);
         if (JSON.stringify({ ...cur, ki: 0 }) === JSON.stringify({ ...nx, ki: 0 })) return { same: true };
@@ -122,7 +143,7 @@ function writer(W) {
       if (r.e) fail(r.e); if (r.same) return 'Keine Änderung nötig – der Eintrag ist schon so.';
       const nx = r.nx;
       const conf = nx.at ? conflicts([nd], tm(nx.at), +nx.s || 60, a.id) : [];
-      return `Geändert: ${line(nd, nx)} [${a.id}]` + (pl ? '\n' + pl.txt : '') + (conf.length ? `\nHinweis – Überschneidung: ${confTxt(conf)}` : '');
+      return `Geändert: ${line(nd, nx)} [${a.id}]` + (pl ? '\n' + pl.txt : '') + (OR ? '\n' + OR.txt : '') + (conf.length ? `\nHinweis – Überschneidung: ${confTxt(conf)}` : '');
     },
 
     async eintrag_loeschen(a) {

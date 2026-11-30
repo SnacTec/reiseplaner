@@ -471,12 +471,62 @@ function persistPicks(){
 /* Tagesplan: jeder eigene Eintrag ist ein eigenes Dokument trips/<id>/planitems/<eintrag-id> {d:Tag, o:Reihenfolge, …} */
 let planReady=false;
 function planIds(){planTipFix();Object.values(plan).forEach(a=>(a||[]).forEach(it=>{if(!it.id)it.id=nid('e')}))}
+/* Orte innerhalb eines Eintrags (it.orte = [{id, n, lat?, lon?, gurl?, a?, note?, ok?, ti?}]) – ohne eigene Uhrzeit, gemeinsam abhakbar.
+   Tagesseite/Mein Tag: volle Liste (oriFullHTML), Reiseplan: eine Zeile (oriShortHTML). Bearbeiten im Eintrag-Fenster (oriEditor). */
+const oriOf=it=>(it&&Array.isArray(it.orte)?it.orte:[]).filter(o=>o&&o.n);
+function oriFullHTML(p,pi,it){const O=oriOf(it);if(!O.length)return '';const k=O.filter(o=>o.ok).length;
+  return `<div class="orl"><div class="orh">📍 Orte · ${k} von ${O.length} gesehen</div>`+O.map((o,i)=>`<div class="orr${o.ok?' done':''}"><button type="button" class="orck" data-orok="${p.day}|${pi}|${i}" role="checkbox" aria-checked="${!!o.ok}" aria-label="${esc(o.n)} gesehen">${o.ok?'✓':''}</button><span class="orn"><b>${esc(o.n)}</b>${o.note?`<small>${esc(o.note)}</small>`:''}</span>${o.lat!=null||o.gurl?`<button type="button" class="lnk ork" data-orgo="${p.day}|${pi}|${i}">Karte ›</button>`:''}</div>`).join('')+
+    `<button type="button" class="lnk ora" data-oradd="${p.day}|${pi}">+ Ort</button></div>`}
+function oriShortHTML(it){const O=oriOf(it);if(!O.length)return '';const k=O.filter(o=>o.ok).length;
+  return `<div class="ors">📍 ${O.slice(0,3).map(o=>esc(o.n)).join(' · ')}<span class="orsm">${O.length>3?' +'+(O.length-3):''} · ${k}/${O.length} gesehen</span></div>`}
+function oriOpen(day,pi,i){const it=(plan[day]||[])[pi],o=oriOf(it)[i];if(!o)return;
+  if(navigator.onLine!==false&&!OFFLINE){const u=o.gurl||('https://www.google.com/maps/search/?api=1&query='+(o.lat!=null?o.lat+','+o.lon:encodeURIComponent(o.n+(o.a?', '+o.a:''))));window.__lastMaps=u;let w=null;try{w=window.open(u,'_blank');if(w)w.opener=null}catch(x){}if(!w&&!window.__TEST_TRIP)location.href=u;return}
+  if(o.lat==null)return undoToast('Ohne Internet gibt es für „'+o.n+'“ keine Lage.',null,3500);
+  MAPMARK={n:o.n,lat:o.lat,lon:o.lon,day,ori:pi};if(sel===day)mapSoon();placeShow(day,o.lat,o.lon);
+  setTimeout(()=>{const mc=document.querySelector('.mapcol');if(mc)mc.scrollIntoView({behavior:'smooth',block:'start'});undoToast('Kein Internet – interne Karte wird genutzt.',null,3500)},450)}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-orok],[data-orgo],[data-oradd]');if(!b)return;ev.stopImmediatePropagation();ev.preventDefault();   // nicht zusätzlich den Eintrag öffnen
+
+  if(b.dataset.oradd){const [d,pi]=b.dataset.oradd.split('|').map(Number);addPointDlg(d,null,{day:d,pi,ori:true});return}
+  const [d,pi,i]=(b.dataset.orok||b.dataset.orgo).split('|').map(Number);
+  if(b.dataset.orgo)return oriOpen(d,pi,i);
+  const it=(plan[d]||[])[pi],o=oriOf(it)[i];if(!o)return;if(o.ok)delete o.ok;else o.ok=1;savePlan();renderPanel();renderDays()},true);
+/* Bearbeiten: Liste im Eintrag-Fenster; hinzufügen per Ortssuche, Google-Maps-Link oder aus den Tipps des Tages; lange drücken sortiert */
+function oriEditor(box,O,dayOf,near){let mode='';const R=()=>box.querySelector('#orr2');
+  window.__oriSort=ids=>{const L=ids.map(Number).map(i=>O[i]).filter(Boolean);O.splice(0,O.length,...L);draw()};
+  const add=o=>{if(O.length>=30)return undoToast('Höchstens 30 Orte je Eintrag.',null,2500);O.push({id:nid('o'),...o});mode='';draw()};
+  const draw=()=>{const p=byDay(dayOf());
+    box.innerHTML=`<div class="orhd"><b>📍 Orte in diesem Eintrag</b><span class="src"> · ohne Uhrzeit${O.length>1?' · lange drücken zum Sortieren':''}</span></div>`+
+      (O.length?`<div class="orl ored">`+O.map((o,i)=>`<div class="orr" data-sortk="orte" data-sid="${i}"><span class="orn"><b>${esc(o.n)}</b><small class="orloc">${o.lat!=null?' · 📍 Lage':o.gurl?' · 🔗 Link':' · ohne Lage'}</small><input class="orni" data-ornote="${i}" maxlength="120" placeholder="Notiz (optional)" value="${esc(o.note||'')}"></span><button type="button" class="ordel" data-ordel="${i}" aria-label="${esc(o.n)} entfernen">✕</button></div>`).join('')+`</div>`:'')+
+      `<div class="oradd"><button type="button" class="lnk" data-orm="s">+ Ort suchen</button><button type="button" class="lnk" data-orm="g">+ Google-Maps-Link</button>${(p&&p.pois||[]).length?'<button type="button" class="lnk" data-orm="t">+ aus Tipps</button>':''}</div><div id="orr2"></div>`;
+    box.querySelectorAll('[data-ornote]').forEach(x=>x.oninput=()=>{const o=O[+x.dataset.ornote];if(x.value.trim())o.note=x.value.trim().slice(0,120);else delete o.note});
+    box.querySelectorAll('[data-ordel]').forEach(b=>b.onclick=()=>{const i=+b.dataset.ordel,o=O[i];O.splice(i,1);draw();undoToast('„'+o.n+'“ entfernt.',()=>{O.splice(i,0,o);draw()},4000)});
+    box.querySelectorAll('[data-orm]').forEach(b=>b.onclick=()=>{mode=mode===b.dataset.orm?'':b.dataset.orm;sub()});sub()};
+  const sub=()=>{const r=R();if(!r)return;const p=byDay(dayOf());
+    if(mode==='s'){r.innerHTML=`<div class="dinf"><label style="flex:3">Name oder Adresse<input id="orq" maxlength="100" placeholder="z. B. Kathedrale"></label><label style="flex:0 0 auto;justify-content:flex-end"><button class="chip btn" id="ors" type="button">Suchen</button></label></div><div id="orsr"></div>`;
+      const q=r.querySelector('#orq'),go=async()=>{const t=q.value.trim(),o=r.querySelector('#orsr');if(t.length<3){o.innerHTML='<p class="src">Bitte mindestens 3 Zeichen.</p>';return}o.innerHTML='<p class="src">Suche …</p>';
+        const L=await placeSearchAny(t,near()||(p&&p.lat!=null?{lat:p.lat,lon:p.lon}:null));
+        o.innerHTML=L.length?L.slice(0,5).map((x,i)=>`<button class="dkr" data-orx="${i}" type="button"><span class="dkic">📍</span><span class="dktx"><b>${esc(x.name)}</b><small>${esc(x.addr||'')}</small></span></button>`).join('')+`<button class="lnk" type="button" data-orown>„${esc(t)}“ ohne Lage übernehmen ›</button>`:`<p class="src">${esc(L.msg||'Nichts gefunden.')}</p><button class="lnk" type="button" data-orown>„${esc(t)}“ ohne Lage übernehmen ›</button>`;
+        o.querySelectorAll('[data-orx]').forEach(b=>b.onclick=()=>{const x=L[+b.dataset.orx];add({n:String(x.name).slice(0,80),lat:+x.lat,lon:+x.lon,...(x.addr?{a:String(x.addr).slice(0,160)}:{})})});
+        const ow=o.querySelector('[data-orown]');if(ow)ow.onclick=()=>add({n:t.slice(0,80)})};
+      r.querySelector('#ors').onclick=go;q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});setTimeout(()=>q.focus(),50)}
+    else if(mode==='g'){r.innerHTML=`<label>Google-Maps-Link (in Google Maps „Teilen“ → „Link kopieren“)<input id="org" placeholder="https://maps.app.goo.gl/…"></label><label>Name<input id="orgn" maxlength="80" placeholder="wird aus dem Link übernommen, wenn möglich"></label><div class="btns"><button class="chip btn" type="button" id="orgo">Übernehmen</button></div><p class="src" id="orgm" style="margin:4px 0 0"></p>`;
+      const gi=r.querySelector('#org'),gn=r.querySelector('#orgn'),m=r.querySelector('#orgm');
+      gi.oninput=()=>{const s=parseShare('',gi.value,'');if(s.name&&!gn.value)gn.value=s.name};
+      r.querySelector('#orgo').onclick=async()=>{const s=parseShare('',gi.value,'');if(!s.gurl||!/^https:\/\//.test(s.gurl)){m.textContent='Bitte einen Google-Maps-Link einfügen.';return}
+        let o={n:(gn.value.trim()||s.name||'Ort').slice(0,80),gurl:s.gurl,...(s.lat!=null?{lat:s.lat,lon:s.lon}:{})};
+        if(o.lat==null){m.textContent='Lage wird ermittelt …';const x=await mapResolve(s.gurl);if(x&&x.found){o.lat=x.lat;o.lon=x.lon;if(!gn.value.trim()&&x.name)o.n=x.name.slice(0,80)}}
+        add(o)};setTimeout(()=>gi.focus(),50)}
+    else if(mode==='t'){const T=(p&&p.pois||[]).filter(q=>!O.some(o=>o.ti&&o.ti===q.id));
+      r.innerHTML=T.length?T.map((q,i)=>`<button class="dkr" data-ort="${i}" type="button"><span class="dkic">${tipIcon(q)}</span><span class="dktx"><b>${esc(q.n)}</b><small>${esc(TYPES[q.t]?TYPES[q.t][0]:'')}</small></span></button>`).join(''):'<p class="src">Alle Tipps des Tages sind schon dabei.</p>';
+      r.querySelectorAll('[data-ort]').forEach(b=>b.onclick=()=>{const q=T[+b.dataset.ort];add({n:String(q.n).slice(0,80),...(q.lat!=null?{lat:q.lat,lon:q.lon}:{}),...(q.id?{ti:q.id}:{})})})}
+    else r.innerHTML=''};
+  draw();return {draw}}
 /* Dokument ↔ Eintrag: im Dokument sind d (Tag) und o (Reihenfolge) belegt – die Ortsangaben des Eintrags (it.o: OpenStreetMap-Art/Merkmale)
    stehen deshalb im Dokument als om (früher überschrieb die Reihenfolge sie) */
 function piDoc(r,d,o){const {o:om,...x}=r;return {...x,...(om!==undefined?{om}:{}),d,o}}
 function piItem(x){const {d,o,om,...r}=x;if(om!==undefined)r.o=om;return {d,o,r}}
 /* Felder, die das Eintrag-Fenster selbst setzt (alles andere bleibt beim Bearbeiten erhalten) */
-const EDIT_KEYS=['x','n','s','t','at','note','lat','lon','osm','o','addr','gurl','dk','dv','ki'];
+const EDIT_KEYS=['x','n','s','t','at','note','lat','lon','osm','o','addr','gurl','dk','dv','ki','orte'];
 function persistPlan(){
   planIds();try{localStorage.setItem('rp-'+TRIP_ID+'-plan-v1',JSON.stringify(plan))}catch(e){}
   if(!dbh||TS.mode!=='db'||!planReady)return;const col=dbh.collection('planitems'),cur={};
@@ -506,6 +556,7 @@ function sortTime(key,els,el){
   plan[day]=np;savePlan();renderPanel();renderDays();updatePills();if(sel===day&&pm(p))drawPort(p,true);
   undoToast(`„${rmName(day,pi)}“ auf ${nv} Uhr gelegt${moved?`, ${moved} folgende${moved>1?'':'r'} Eintr${moved>1?'äge':'ag'} nach hinten verschoben`:''}.`,u)}
 function sortDrop(key,ids){
+  if(key==='orte'){if(window.__oriSort)window.__oriSort(ids);return}
   if(key==='task'){const open=ids.map(id=>TS.tasks.find(t=>t.id===id)).filter(Boolean);
     const rest=TS.tasks.filter(t=>t.list===tdList&&tdOpen(t)&&!ids.includes(t.id));
     [...open,...rest].forEach((t,i)=>{if(t.ord!==i*10)tsPutTask({...t,ord:i*10})});renderPanel();return}
@@ -672,7 +723,7 @@ function dayView(p,today){
     const meta=[r.b!=null?`bis ${hm(r.b)}`:`${r.st} Min`,r.tour?`${eur(r.e.p)} p. P.`:'',g.o,!r.tour&&!r.x?(g.f?`Eintritt ca. ${moneyU(g.f,g.u)} p. P.`:g.f===0?'Eintritt frei':''):''].filter(Boolean).join(' · ');
     const del=r.tour?`tcx|${p.day}|${esc(r.e.c)}`:`trm|${p.day}|${r.pi}`;
     const act=r.tour?`data-exinfo="${p.day}|${esc(r.e.c)}"`:r.x?(r.s.lat!=null?`data-pinfo="${p.day}|${r.pi}"`:`data-pedit="${p.day}|${r.pi}"`):`data-tipdlg="${p.day}|${r.s.i}"`;
-    h+=`<div class="blk${lv?' '+lv:''}" ${r.tour?`data-sortfix="day${p.day}"`:`data-sortk="day${p.day}" data-sid="${r.pi}"`} data-a="${r.a??''}" data-b="${r.b??''}" data-st="${r.st||60}"><div class="t">${r.a==null?'–':hm(r.a)}</div><div class="swr blkw"><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="c" style="--c:${rowColor(r)}" data-swdel="${del}" ${act} tabindex="0" role="button">${lv==='live'?liveBadge(p,r):''}<h4>${r.tour?'<span class="tcos">'+esc(OP)+'</span> ':''}${r.x&&r.s.lat!=null?'<span class="tpin">★</span> ':''}${r.x&&r.s.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${r.x&&r.s.dk?'🛳 ':''}${esc(r.q.n)}</h4><div class="m">${esc(meta)}${r.x&&r.s.dk?` · <span class="tmore" data-dkgo="${r.s.dk}|${r.s.dv}" role="link" tabindex="0">Deckplan ›</span>`:''}</div>${r.x&&g.n?`<div class="m">${esc(g.n)}</div>`:''}</div></div></div>`;
+    h+=`<div class="blk${lv?' '+lv:''}" ${r.tour?`data-sortfix="day${p.day}"`:`data-sortk="day${p.day}" data-sid="${r.pi}"`} data-a="${r.a??''}" data-b="${r.b??''}" data-st="${r.st||60}"><div class="t">${r.a==null?'–':hm(r.a)}</div><div class="swr blkw"><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="c" style="--c:${rowColor(r)}" data-swdel="${del}" ${act} tabindex="0" role="button">${lv==='live'?liveBadge(p,r):''}<h4>${r.tour?'<span class="tcos">'+esc(OP)+'</span> ':''}${r.x&&r.s.lat!=null?'<span class="tpin">★</span> ':''}${r.x&&r.s.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${r.x&&r.s.dk?'🛳 ':''}${esc(r.q.n)}</h4><div class="m">${esc(meta)}${r.x&&r.s.dk?` · <span class="tmore" data-dkgo="${r.s.dk}|${r.s.dv}" role="link" tabindex="0">Deckplan ›</span>`:''}</div>${r.x&&g.n?`<div class="m">${esc(g.n)}</div>`:''}${r.x?oriFullHTML(p,r.pi,r.s):''}</div></div></div>`;
   });
   exFlush(null);h+=onMark()+back();
   if(!today)h+=`<div class="dyadd"><button class="lnk addpt" data-addmode="eigen">+ Eintrag</button></div>`;
@@ -776,6 +827,7 @@ function addPointDlg(day,pre,ed){pre=pre||{};
   ${(E?V.dk:pre.dk)?'':'<div id="apl"></div>'}
   <div class="two" id="apw"></div><label>Dauer (Min)<input name="s" type="number" min="5" max="720" value="${E?(+V.s||60):60}"></label>${E?'':'<label>Wiederholen<select name="rep"></select></label><div id="aprep"></div>'}
   <label>Notiz (optional)<textarea name="note" maxlength="1000" rows="2" class="autoh">${esc((E?V.note:pre.note)||'')}</textarea></label>
+  <div id="apo" class="apo"></div>
   <div class="btns"><button class="chip btn" type="submit">${E?'Speichern':'Hinzufügen'}</button><button class="chip" type="button" data-close>Abbrechen</button>${E?'<button class="chip del" type="button" id="apdel">Löschen</button>':''}</div></form>`,d=>{
     const f=d.querySelector('#apf'),sync=()=>{const p=byDay(+f.day.value),at=f.at?f.at.value:(E?V.at||'':''),tv=f.t?f.t.value:(E?(+V.t||0):0);
       d.querySelector('#apw').innerHTML=`<label>Uhrzeit (optional)<input name="at" type="time" value="${esc(at)}"></label>`+(p.kind==='port'?`<label>Weg (Min)<input name="t" type="number" min="0" max="240" value="${+tv||0}"></label>`:'');
@@ -785,6 +837,9 @@ function addPointDlg(day,pre,ed){pre=pre||{};
     // Ort: gewählt (Pin auf der Karte, Weg) oder suchen
     let loc=E?(E.lat!=null?{name:E.n,lat:E.lat,lon:E.lon,addr:E.addr||'',gurl:E.gurl||'',osm:E.osm||'',o:E.o}:null):(pre.loc||(pre.lat!=null?{name:pre.n,lat:pre.lat,lon:pre.lon,osm:pre.osm||'',o:pre.o}:null));
     const pl=d.querySelector('#apl');let plT=0,plRes=[],ship=null;
+    // Orte in diesem Eintrag (Kopie; erst „Speichern“ übernimmt sie)
+    const ORT=JSON.parse(JSON.stringify(oriOf(E)));oriEditor(d.querySelector('#apo'),ORT,()=>+f.day.value,()=>loc&&loc.lat!=null?{lat:loc.lat,lon:loc.lon}:null);
+    if(ed&&ed.ori)setTimeout(()=>{const o=d.querySelector('#apo');if(o)o.scrollIntoView({block:'start',behavior:'smooth'})},250);
     const plDraw=()=>{if(!pl)return;const p=byDay(+f.day.value);
       if(ship){const v=(deckOf(ship.dk)||[0,'',[]])[2][ship.dv];pl.innerHTML=`<div class="plsel"><span>🛳</span><div><b>${esc(v?v[0]:'An Bord')}</b><small>An Bord · Deck ${ship.dk} ${esc((deckOf(ship.dk)||[])[1]||'')}${v?' · '+posTxt(v[1]):''}</small><div class="acts"><button type="button" class="lnk" data-shipx>anderen Ort</button></div></div></div>`;pl.querySelector('[data-shipx]').onclick=()=>{ship=null;plDraw()};return}
       if(loc&&loc.lat!=null)pl.innerHTML=`<div class="plsel"><span>📍</span><div><b>${esc(loc.name||f.n.value||'Ort')}</b><small>${esc(loc.addr||'')}${loc.addr?' · ':''}auf der Karte</small><div class="acts"><a class="lnk" href="${esc(gmLink(loc))}" target="_blank" rel="noopener">Google Maps ›</a><button type="button" class="lnk" data-plx>anderen Ort</button><button type="button" class="lnk" data-pldel>Ort entfernen</button>${STAY_ON&&!E?'<button type="button" class="lnk" data-asstay>🛏 Als Unterkunft ›</button>':''}</div></div></div>`;
@@ -823,7 +878,8 @@ function addPointDlg(day,pre,ed){pre=pre||{};
       // Bearbeiten behält Kennung und alle Felder, die das Formular nicht verwaltet (rep, ti, …) – so wird beim Abgleich nur das Geänderte geschrieben
       // und derselbe Eintrag auf zwei Handys bleibt einer; 🤖 entfällt, weil jetzt ein Mensch geändert hat
       const base=E?Object.fromEntries(Object.entries(E).filter(([k])=>!EDIT_KEYS.includes(k))):{};
-      const it={...base,x:1,n,s:Math.max(5,+f.s.value||60),t:p.kind==='port'?Math.max(0,+(f.t&&f.t.value)||0):0,at:(f.at&&f.at.value)||'',note:f.note.value.trim(),...keep};
+      const it={...base,x:1,n,s:Math.max(5,+f.s.value||60),t:p.kind==='port'?Math.max(0,+(f.t&&f.t.value)||0):0,at:(f.at&&f.at.value)||'',note:f.note.value.trim(),...keep,
+        ...(ORT.length?{orte:ORT.map(o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefined&&v!=='')))}:{})};
       // Position erst jetzt über die Kennung suchen: während das Fenster offen war, kann sich der Tag geändert haben (anderes Handy, Claude)
       const epi=E?(plan[ed.day]||[]).findIndex(x=>x===E||(E.id&&x.id===E.id)):-1;
       if(E&&epi<0){(plan[dd]=plan[dd]||[]).push(it);after(dd);undoToast(`„${n}“ war inzwischen gelöscht – neu eingetragen.`,null,5000)}
@@ -980,7 +1036,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='30.11. · R133';
+const APP_VER='30.11. · R134';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1013,7 +1069,7 @@ document.addEventListener('click',async e=>{const r=e.target.closest&&e.target.c
    Rückgängig setzt den Stand vor der Änderung über die normalen Speicherwege der App (Plan, Aufgaben, Ausflüge, Abendessen). */
 async function kiLogLoad(){if(window.__TEST_KILOG)return window.__TEST_KILOG;if(!dbh||TS.mode!=='db')return [];const s=await dbh.collection('kilog').orderBy('at','desc').limit(500).get();return s.docs.map(d=>({id:d.id,...d.data()}))}
 const kiWho=u=>{const m=MEMBERS.find(x=>x.id===u);return m?m.n:''};
-const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h','pp'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
+const KIK={planitems:['d','n','at','s','t','note','lat','lon','dk','dv','orte'],tasks:['text','done','due','list','note','who','subs'],picks:['v'],ex:['c','n','p','dur','lv','prog','note','rec','sold','orte'],poi:['n','t','w','d','lat','lon','g'],drink:['n','p','d','k','h','pp'],portinfo:['cur','curNote','ort','walk','verdikt','rec','text','tips','tr']};
 function kiProj(L,x){if(!x)return null;if(L.col==='dinner'){const d=+L.doc;return {s:(x.skip||[]).includes(d),o:(x.ov||{})[d]||null}}const o={};(KIK[L.col]||[]).forEach(k=>o[k]=x[k]??null);return o}
 function kiCur(L){
   if(L.col==='planitems'){for(const [d,a] of Object.entries(plan)){const it=(a||[]).find(x=>x.id===L.doc);if(it)return {...it,d:+d}}return null}
@@ -1358,7 +1414,7 @@ function tripPanel(onlyP){
       const meta=[`${r.st} Min`,lt,r.q.g.o].filter(Boolean).join(' · ');
       const del=r.tour?`tcx|${p.day}|${esc(r.e.c)}`:`trm|${p.day}|${r.pi}`;
       const lv=rowLive(p,r);
-      return `<div class="swr${lv?' '+lv:''}" ${r.tour?`data-sortfix="day${p.day}"`:`data-sortk="day${p.day}" data-sid="${r.pi}"`} data-a="${r.a??''}" data-b="${r.b??''}" data-st="${r.st||60}"><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="trw" data-tipday="${p.day}" data-swdel="${del}"><div class="tm">${r.a==null?'–':hm(r.a)}${r.b!=null?`<small>${hm(r.b)}</small>`:''}</div><div class="tb tpl" ${r.tour?`data-exinfo="${p.day}|${esc(r.e.c)}" role="button" tabindex="0"`:r.x&&r.s.lat!=null?`data-pinfo="${p.day}|${r.pi}" role="button" tabindex="0"`:r.x?`data-pedit="${p.day}|${r.pi}" role="button" tabindex="0" aria-label="Eintrag bearbeiten"`:`data-tipdlg="${p.day}|${r.s.i}" role="button" tabindex="0"`}><div class="tt">${r.tour?'<span class="tcos">'+esc(OP)+'</span> ':''}${r.x&&r.s.lat!=null?'<span class="tpin">★</span> ':''}${r.x&&r.s.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${r.x&&r.s.dk?'🛳 ':''}${esc(r.q.n)}${r.x&&r.s.lat!=null?' <span class="tmore">Infos ›</span>':''}${r.x&&r.s.dk?` <span class="tmore" data-dkgo="${r.s.dk}|${r.s.dv}" role="link" tabindex="0">Deckplan ›</span>`:''}</div>${lv==='live'?liveBadge(p,r):''}<div class="tmeta">${esc(meta)}</div>${r.x&&r.q.g.n?`<div class="tmeta">${esc(r.q.g.n)}</div>`:''}</div></div></div>`}).join('');
+      return `<div class="swr${lv?' '+lv:''}" ${r.tour?`data-sortfix="day${p.day}"`:`data-sortk="day${p.day}" data-sid="${r.pi}"`} data-a="${r.a??''}" data-b="${r.b??''}" data-st="${r.st||60}"><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="trw" data-tipday="${p.day}" data-swdel="${del}"><div class="tm">${r.a==null?'–':hm(r.a)}${r.b!=null?`<small>${hm(r.b)}</small>`:''}</div><div class="tb tpl" ${r.tour?`data-exinfo="${p.day}|${esc(r.e.c)}" role="button" tabindex="0"`:r.x&&r.s.lat!=null?`data-pinfo="${p.day}|${r.pi}" role="button" tabindex="0"`:r.x?`data-pedit="${p.day}|${r.pi}" role="button" tabindex="0" aria-label="Eintrag bearbeiten"`:`data-tipdlg="${p.day}|${r.s.i}" role="button" tabindex="0"`}><div class="tt">${r.tour?'<span class="tcos">'+esc(OP)+'</span> ':''}${r.x&&r.s.lat!=null?'<span class="tpin">★</span> ':''}${r.x&&r.s.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${r.x&&r.s.dk?'🛳 ':''}${esc(r.q.n)}${r.x&&r.s.lat!=null?' <span class="tmore">Infos ›</span>':''}${r.x&&r.s.dk?` <span class="tmore" data-dkgo="${r.s.dk}|${r.s.dv}" role="link" tabindex="0">Deckplan ›</span>`:''}</div>${lv==='live'?liveBadge(p,r):''}<div class="tmeta">${esc(meta)}</div>${r.x&&r.q.g.n?`<div class="tmeta">${esc(r.q.g.n)}</div>`:''}${r.x?oriShortHTML(r.s):''}</div></div></div>`}).join('');
     const foot=c.port&&CRUISE&&onlyP?`<div class="tmeta" style="margin-top:6px">Liegezeit ${esc(p.times)} · zurück am Schiff ca. ${hm(c.back)}</div>`:'';
     return `<div class="tday${onlyP?' only':''}" style="--c:${col}">${hd}${tt}${rows}${addE}${tb}${fl}${addF}${foot}</div>`;
   }).join('');
@@ -2076,9 +2132,11 @@ function mapPins(items){
     if(s.x){if(s.lat==null)return;xy=llxy(s.lat,s.lon)}else{const q=(P.pois||[])[s.i];if(!q)return;xy=[q.ox,q.oy];nm=q.n}
     const on=+d===sel;items.push({x:xy[0],y:xy[1],kind:'star',lvl:'star',pday:+d,color:cssv('--plan'),label:nm,prio:on?9:8,on,aria:nm+' (unser Ort, Tag '+d+')',
       onClick:()=>s.x?placeDlg(+d,k):tipDlg(+d,s.i)})})});
+  Object.keys(plan).forEach(d=>{const P=byDay(+d);if(!P)return;(plan[d]||[]).forEach((s,k)=>{if(!s||!s.x)return;oriOf(s).forEach((o,i)=>{if(o.lat==null)return;const xy=llxy(o.lat,o.lon),on=+d===sel;
+    items.push({x:xy[0],y:xy[1],kind:'tip',lvl:'tip',pday:+d,oth:!on,color:cssv('--plan'),txt:o.ok?'✓':'📍',label:on?o.n:'',prio:on?6:3,aria:o.n+' (Ort in „'+s.n+'“, Tag '+d+')',onClick:()=>oriOpen(+d,k,i)})})})});
   if(STAY_ON)STAYS.forEach(s=>{if(s.lat==null)return;const xy=llxy(s.lat,s.lon);items.push({x:xy[0],y:xy[1],kind:'stay',lvl:'star',color:'#7b5cc4',label:s.n,prio:8,aria:s.n+' (Unterkunft)',onClick:()=>stayDlg(s.id,s.d1)})});
   // Ort aus einem Ausflug (ohne Internet angetippt): eigener Pin
-  if(MAPMARK){const xy=llxy(MAPMARK.lat,MAPMARK.lon);items.push({x:xy[0],y:xy[1],kind:'star',lvl:'star',on:true,color:'#d6336c',label:MAPMARK.n,prio:10,aria:MAPMARK.n+' (Ort aus Ausflug)',onClick:()=>exDlg(MAPMARK.day,MAPMARK.c)})}
+  if(MAPMARK){const xy=llxy(MAPMARK.lat,MAPMARK.lon);items.push({x:xy[0],y:xy[1],kind:'star',lvl:'star',on:true,color:'#d6336c',label:MAPMARK.n,prio:10,aria:MAPMARK.n+' (Ort aus Ausflug)',onClick:()=>MAPMARK.ori!=null?addPointDlg(MAPMARK.day,null,{day:MAPMARK.day,pi:MAPMARK.ori,ori:true}):exDlg(MAPMARK.day,MAPMARK.c)})}
 }
 var MAPMARK=null;
 var mapT=0;function mapSoon(){if(mapT)return;mapT=requestAnimationFrame(()=>{mapT=0;try{if(!M)return;const p=sel!=null?byDay(sel):null;drawMain(pm(p)?p:null,true)}catch(e){}})}

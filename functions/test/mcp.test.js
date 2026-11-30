@@ -282,6 +282,17 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     assert.equal(docs('planitems').find(x => x.n === 'Irgendwo').lat, undefined);
     const r3 = await W(WT.access_token, 'eintrag_anlegen', { tag: 2, name: 'Weit weg', ort: 'Fernort' }); assert.match(r3.t, /nicht gefunden/, 'Treffer > 200 km dürfen nicht genommen werden');
   });
+  await test('eintrag: Orte innerhalb eines Eintrags – Lage gesucht, Abhaken bleibt beim Ändern, [] entfernt, sichtbar in tag_plan', async () => {
+    const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Stadtbummel (erfunden)', uhrzeit: '07:00', dauer_min: 30, orte: [{ name: 'Kathedrale', notiz: 'Eintritt 5 $' }, { name: 'Nirgends' }, { name: 'Markt', gesehen: true }] });
+    assert.equal(r.err, false, r.t); assert.match(r.t, /Orte: 3 – ohne Lage \(nicht gefunden\): „Nirgends“/, r.t);
+    let d = docs('planitems').find(x => x.n === 'Stadtbummel (erfunden)'); assert.equal(d.orte.length, 3); assert.ok(d.orte[0].lat && d.orte[0].id); assert.equal(d.orte[0].note, 'Eintritt 5 $'); assert.equal(d.orte[1].lat, undefined); assert.equal(d.orte[2].ok, 1);
+    assert.match((await call(WT.access_token, 'tag_plan', { tag: 4 })).content[0].text, /Orte: Kathedrale \(Eintritt 5 \$\), Nirgends, Markt ✓/);
+    const id0 = d.orte[0].id, r2 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [{ name: 'markt' }, { name: 'Kathedrale' }, { name: 'Hafen' }] }); assert.equal(r2.err, false, r2.t);
+    d = docs('planitems').find(x => x.id === d.id); assert.deepEqual(d.orte.map(o => o.n), ['markt', 'Kathedrale', 'Hafen']); assert.equal(d.orte[0].ok, 1, 'abgehakt bleibt'); assert.equal(d.orte[1].id, id0, 'Kennung bleibt');
+    assert.ok(docs('kilog').some(x => x.doc === d.id && x.after && x.after.orte && x.after.orte.length === 3));
+    await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [] }); assert.equal(docs('planitems').find(x => x.id === d.id).orte, undefined);
+    assert.equal((await W(WT.access_token, 'eintrag_loeschen', { id: d.id })).err, false);   // aufräumen für die folgenden Tests
+  });
   await test('eintrag_anlegen: Überschneidung wird gemeldet, erst nach Rückfrage gespeichert; Wiederholen über Tage', async () => {
     const n0 = docs('planitems').length;
     const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 2, name: 'Eis essen', uhrzeit: '13:15', dauer_min: 30 });

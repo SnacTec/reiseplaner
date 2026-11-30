@@ -652,6 +652,54 @@ test('tagesseite: auf einem Eintrag nach links wischen = nächster Tag; ToDos oh
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('orte im eintrag: Tagesseite (Liste, abhaken, Karte), Reiseplan (Kurzzeile), Bearbeiten (Tipps, Suche, Google-Link, Notiz, Sortieren), Karte', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  await p.evaluate(() => { window.open = u => { window.__op = u; return {}; }; plan[2] = [{ id: 'v1', x: 1, n: 'Altstadt', s: 240, t: 0, at: '10:00', note: 'Notiz bleibt', orte: [{ id: 'o1', n: 'Kathedrale', lat: 18.2, lon: -68.9, note: 'Eintritt 5 €' }, { id: 'o2', n: 'Markt' }] }, { id: 'v2', x: 1, n: 'Mittag', s: 60, t: 0, at: '14:15', note: '' }]; savePlan(); renderPanel(); });
+  await p.waitForTimeout(300);
+  const vis = s => p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(x => x.offsetParent); return e ? e.innerText.replace(/\s+/g, ' ') : ''; }, s);
+  const full = await vis('.orl'); ok(/Orte · 0 von 2 gesehen/.test(full) && /Kathedrale Eintritt 5 €/.test(full) && /\+ Ort/.test(full), 'Liste: ' + full);
+  ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.blk[data-sid]')].find(x => /Mittag/.test(x.textContent)); return b && !b.querySelector('.orl'); }), 'Orte nur beim eigenen Eintrag');
+  await p.click('[data-orok="2|0|1"]'); await p.waitForTimeout(200);
+  ok((await p.evaluate(() => [plan[2][0].orte[1].ok, document.querySelector('#ov').hidden])).join() === '1,true', 'Abhaken ohne Fenster');
+  ok(/1 von 2 gesehen/.test(await vis('.orl')), 'Zähler');
+  await p.click('[data-orgo="2|0|0"]'); ok((await p.evaluate(() => window.__op)) === 'https://www.google.com/maps/search/?api=1&query=18.2,-68.9', 'Karte-Link');
+  // Bearbeiten über „+ Ort“: aus Tipps, Suche, Google-Link, Notiz; Sortieren durch langes Drücken und Ziehen
+  await p.click('[data-oradd="2|0"]'); await p.waitForTimeout(500);
+  await p.click('[data-orm="t"]'); await p.click('[data-ort="0"]'); await p.waitForTimeout(150);
+  await p.click('[data-orm="s"]'); await p.fill('#orq', 'Teststrand'); await p.click('#ors'); await p.waitForTimeout(600); await p.click('[data-orx="0"]'); await p.waitForTimeout(150);
+  await p.click('[data-orm="g"]'); await p.fill('#org', 'Aussicht https://www.google.com/maps/place/Aussicht/@18.1,-68.8,17z'); await p.fill('#orgn', 'Aussichtspunkt'); await p.click('#orgo'); await p.waitForTimeout(200);
+  await p.fill('[data-ornote="1"]', 'Mo zu');
+  const names = () => p.evaluate(() => [...document.querySelectorAll('#apo .orr b')].map(b => b.textContent));
+  const before = await names(); ok(before.length === 5, 'Editor: ' + before);
+  const box = async i => p.evaluate(i => { const r = document.querySelectorAll('#apo .orr b')[i].getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; }, i);
+  const a = await box(4), z = await box(0); await p.mouse.move(a[0], a[1]); await p.mouse.down(); await p.waitForTimeout(650);
+  for (let k = 1; k <= 8; k++) await p.mouse.move(a[0], a[1] + (z[1] - 6 - a[1]) * k / 8); await p.mouse.up(); await p.waitForTimeout(300);
+  const after = await names(); ok(after[0] === before[4] && after.length === 5, 'Sortieren: ' + before + ' → ' + after);
+  await p.click('#apf button[type=submit]'); await p.waitForTimeout(400);
+  const O = await p.evaluate(() => plan[2].find(x => x.id === 'v1').orte);
+  ok(O.length === 5 && O[0].n === 'Aussichtspunkt' && O[0].lat === 18.1 && /maps\/place/.test(O[0].gurl) && O.find(o => o.n === 'Markt').note === 'Mo zu' && O.find(o => o.n === 'Markt').ok === 1 && O.some(o => o.ti), 'Gespeichert: ' + JSON.stringify(O).slice(0, 400));
+  ok((await p.evaluate(() => plan[2].find(x => x.id === 'v1').note)) === 'Notiz bleibt', 'Notiz bleibt');
+  ok(await p.evaluate(() => { const D = piDoc({ ...plan[2][0] }, 2, 0); return Array.isArray(D.orte) && D.orte.length === 5; }), 'im Dokument (planitems)');
+  // Karte des Tages: Orte mit Lage als Punkte
+  ok(await p.evaluate(() => { const it = []; mapPins(it); return it.filter(x => /Ort in „Altstadt“/.test(x.aria || '')).length; }) === 4, 'Punkte auf der Karte');
+  await H.go(p, base, '#plan'); const sh = await vis('.ors'); ok(/📍 Aussichtspunkt · .* \+2 · 1\/5 gesehen/.test(sh), 'Reiseplan: ' + sh);
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
+test('orte im eintrag: am Handy lange drücken und ziehen sortiert im Fenster (kein Fenster-Wischen)', async ({ browser, base }) => {
+  const c = await H.context(browser), p = await H.open(c, base, H.trip('kreuzfahrt'), '#tag-2'), cdp = await c.newCDPSession(p);
+  await p.evaluate(() => { plan[2] = [{ id: 'v1', x: 1, n: 'Altstadt', s: 240, t: 0, at: '10:00', note: '', orte: ['A', 'B', 'C', 'D'].map((n, i) => ({ id: 'o' + i, n })) }]; savePlan(); renderPanel(); addPointDlg(2, null, { day: 2, pi: 0, ori: true }); });
+  await p.waitForTimeout(800);
+  const nm = () => p.evaluate(() => [...document.querySelectorAll('#apo .orr b')].map(b => b.textContent).join(''));
+  const bx = i => p.evaluate(i => { const r = document.querySelectorAll('#apo .orr b')[i].getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; }, i);
+  const a = await bx(3), z = await bx(0);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: a[0], y: a[1] }] }); await p.waitForTimeout(700);
+  for (let k = 1; k <= 10; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a[0], y: a[1] + (z[1] - 8 - a[1]) * k / 10 }] }); await p.waitForTimeout(30); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+  ok((await nm()) === 'DABC' && await p.evaluate(() => !document.querySelector('#ov').hidden), 'Touch-Sortieren: ' + await nm());
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

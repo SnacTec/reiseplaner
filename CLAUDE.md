@@ -61,6 +61,8 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - Kein Wischen-Löschen mehr (auch nicht bei ToDos); Löschen per Antippen im Fenster (Tipps: `tipDlg` „Aus dem Plan entfernen“).
   Waagerechtes Wischen auf der Tagesseite wechselt überall den Tag, auch auf Einträgen.
   „+ Eintrag/+ Datei“ nur auf der Tagesseite. Scroll-Stelle je Hauptseite (`restoreScroll`), erneutes Tippen = nach oben.
+- Orte im Eintrag (`it.orte`, ohne Uhrzeit, gemeinsam abhakbar): Tagesseite/Mein Tag volle Liste (`oriFullHTML`), Reiseplan Kurzzeile (`oriShortHTML`),
+  Bearbeiten im Eintrag-Fenster (`oriEditor`: Suche, Google-Maps-Link, aus Tipps, Notiz, lange drücken sortiert – `sortDrop` Schlüssel `orte`), Punkte auf der Karte; Konnektor-Feld `orte`.
 - Hafentag (Kreuzfahrt, `dayView`): Bord-Einträge vor dem Landgang stehen vor „Ab Schiff“, „Zurück an Bord“ folgt nach dem letzten Landgang-Eintrag.
 - Menü: Suche, ToDos, Übersichtskarte, Getränkekarte, Deckplan, **Spiele** (Lobby: Quiz, Spider), Einstellungen, Konto.
 - **Große Ansichten = eigene Seite** (`asPage()` bzw. Klasse `.dlg.full.page`, oben „‹“): Deckplan, Getränke,

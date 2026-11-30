@@ -136,6 +136,7 @@ Fragen-Kennungen `k` kommen aus dem Inhalt (eigene Fragen: Frage + Antwort, Land
   Reisedaten (`trips/<id>.json`) ohne Netz: `tripSaveOff` merkt nur den Unterschied (`tpDiff`: Felder je Tag, Ausflüge je `c`,
   Tipps je `id`; andere Tageszahl → Tage als Ganzes) in `rp-<trip>-tripq`; beim Start auf die Anzeige gelegt, mit Netz per
   Transaktion auf den dann aktuellen Server-Stand (`tpFlush`).
+  Orte innerhalb eines Eintrags: Feld `orte: [{id, n, lat?, lon?, gurl?, a?, note?, ok?, ti?}]` im selben Dokument (ohne Uhrzeit, `ok` = gemeinsam abgehakt).
   Tagesplan: jeder Eintrag eigenes Dokument `planitems/<id>` `{d, o, om, …}` (`o` = Reihenfolge, `om` = Ortsangaben des Eintrags `it.o`;
   `piDoc`/`piItem`) (Übernahme aus alten `plandays/dN` einmalig,
   Flag `plandays/meta.planV2`). Offline vor dem ersten Abgleich gemachte Planänderungen werden über den gespeicherten

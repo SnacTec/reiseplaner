@@ -54,6 +54,7 @@ function rowLine(v, X, p, r) {
   if (!r.x && r.q) { ex.push('Tipp: ' + (TYPE[r.q.t] || 'Sehenswürdigkeit')); if (r.q.g && r.q.g.o) ex.push('Öffnung ' + clean(r.q.g.o, 40)); }
   if (r.lg) { const l = RPDP.legTxt(r.lg); if (l) ex.push(l); }
   if (r.x && r.s.note) ex.push('Notiz: „' + clean(r.s.note, 160) + '“');
+  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓' : '') + (o.note ? ' (' + clean(o.note, 80) + ')' : '')).join(', '));
   if (r.x && r.s.ki) ex.push(r.s.ki.neu ? 'von Claude eingetragen' : 'von Claude geändert');
   return `${t} ${clean(r.q.n, 80)}${ex.length ? ' (' + ex.join('; ') + ')' : ''}${r.s && r.s.id ? ' [' + clean(r.s.id, 60) + ']' : ''}`;
 }
@@ -236,7 +237,10 @@ function WRITE_TOOLS() {
   const ENTRY = { name: S('Was, z. B. „Schnorcheln“ (max. 80 Zeichen)', { minLength: 1, maxLength: 80 }), uhrzeit: S('Beginn HH:MM in Ortszeit; leer = ohne Uhrzeit', { maxLength: 5 }),
     dauer_min: I('Dauer in Minuten (Standard 60)', 5, 720), weg_min: I('Weg dorthin in Minuten (nur an Land)', 0, 240),
     ort: S('Ort als Suchtext (z. B. „Playa Dorada, Puerto Plata“) oder „an Bord: <Name aus dem Deckplan>“; der Server sucht selbst – nie Koordinaten erfinden. Leer = Ort entfernen', { maxLength: 100 }),
-    notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }) };
+    notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }),
+    orte: { type: 'array', minItems: 0, maxItems: 30, description: 'Orte innerhalb dieses Eintrags ohne eigene Uhrzeit (z. B. Sehenswürdigkeiten bei einem Stadtbummel). Ersetzt die bisherige Liste, [] = keine Orte. Der Server sucht die Lage selbst – nie Koordinaten angeben. Schon abgehakte Orte bleiben abgehakt.',
+      items: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: S('Name, z. B. „Kathedrale“', { minLength: 1, maxLength: 80 }), suche: S('Suchtext für die Lage, falls anders als der Name (z. B. „Catedral Primada, Santo Domingo“)', { maxLength: 100 }),
+        notiz: S('Kurze Notiz (max. 120 Zeichen), z. B. „Eintritt 5 $“', { maxLength: 240 }), gesehen: { type: 'boolean', description: 'schon besucht (abhaken)' } } } } };
   const W = (name, title, description, props, required, run, ann) => ({ name, title, description, write: true, inputSchema: { type: 'object', additionalProperties: false, properties: props, required }, ann, run });
   return [
     W('eintrag_anlegen', 'Eintrag anlegen', 'Legt einen eigenen Eintrag im Tagesplan an (optional täglich wiederholt bis bis_tag). Vorher tag_plan lesen. Bei Überschneidung wird nichts gespeichert, sondern gemeldet – dann nachfragen und mit ueberschneidung erneut aufrufen.',
