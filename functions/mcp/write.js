@@ -205,7 +205,7 @@ function writer(W) {
       const key = base + 'tasks/' + a.id, done = a.erledigt !== false;
       const r = await S.txn(async T => { const cur = await T.get(key); if (!cur) return { e: 'Diese Aufgabe gibt es nicht (mehr).' };
         if (!!cur.done === done) return { same: cur };
-        const k2 = ki(cur.ki && cur.ki.neu); T.set(key, { done, ki: k2 }, true);
+        const k2 = ki(cur.ki && cur.ki.neu); T.set(key, { done, ki: k2, ...(done ? { doneAt: now, doneBy: uid } : { doneAt: S.DEL, doneBy: S.DEL }) }, true);   // wie in der App (Check: „erledigt am …“)
         const [lk, ld] = logDoc('aufgabe_erledigt', 'tasks', a.id, cur, { ...cur, done, ki: k2 }, `Aufgabe „${cur.text}“ ${done ? 'erledigt' : 'wieder offen'}`); T.set(lk, ld); return { cur }; });
       if (r.e) fail(r.e); if (r.same) return `Schon ${done ? 'erledigt' : 'offen'}: ${clean(r.same.text, 120)}`;
       const cur = r.cur;

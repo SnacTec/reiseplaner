@@ -1036,7 +1036,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='30.11. · R134';
+const APP_VER='30.11. · R135';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1311,6 +1311,7 @@ function todoPanel(){
   h+=`<div class="tdtool">${cur?`<span class="tdprog">${all.length?`${nd}/${all.length} erledigt`:'leer'}</span>${all.length?`<span class="tdbar2"><i style="width:${Math.round(nd/all.length*100)}%"></i></span>`:''}`:'<span class="tdprog">aus allen Listen</span>'}
     <div class="tdseg" role="group" aria-label="Person filtern">${['all',...PEOPLE].map(w=>`<button aria-pressed="${tdWho===w}" data-tdw="${w}" title="${w==='all'?'Alle':w}">${w==='all'?'Alle':w[0]}</button>`).join('')}</div>
     ${cur&&!ro?`<button class="tdmore" data-editlist="${cur.id}" aria-label="Liste „${esc(cur.name)}“ umbenennen oder löschen" title="Liste umbenennen oder löschen">⋯</button>`:''}</div>`;
+  if(cur&&!ro&&all.length)h+=chkBarHTML(cur,all);
   if(cur&&!ro)h+=`<form class="tdadd" id="tdquick"><input name="q" maxlength="140" placeholder="Neue Aufgabe in „${esc(cur.name)}“ …" aria-label="Neue Aufgabe" autocomplete="off"><button type="submit" aria-label="Aufgabe hinzufügen">+</button></form>`;
   const row=t=>{const l=L.find(x=>x.id===t.list),dl=t.due?dueLbl(t.due):null,sb=t.subs||[],sd=sb.filter(x=>x.done).length,so=tdSubOpen.has(t.id);
     return `<div class="swr td" ${!ro&&!t.done&&tdList!=='due'&&tdWho==='all'?`data-sortk="task" data-sid="${t.id}"`:''}><div class="tr2${t.done?' done':''}" ${ro?'':`data-swdel="task|${t.id}"`}><label class="tchk"><input type="checkbox" data-tdone="${t.id}" ${t.done?'checked':''} ${ro?'disabled':''} aria-label="Erledigt: ${esc(t.text)}"></label>
@@ -1325,16 +1326,65 @@ function todoPanel(){
   return h;
 }
 let tdLastWho='';
+/* Abhaken mit Zeitpunkt und Person (doneAt, doneBy) – für den Check („eingepackt am …“) */
+function tdMark(t,on){const n={...t,done:!!on};if(on){if(!t.done||!t.doneAt){n.doneAt=Date.now();n.doneBy=FBX.user?FBX.user.uid:''}}else{delete n.doneAt;delete n.doneBy}return n}
+/* Check einer Liste: Frage je Liste (l.cq, Standard „Erledigt?“), Partizip fürs Schild */
+const CQ_DEF='Erledigt?',cqOf=l=>(l&&l.cq)||CQ_DEF,cqPart=l=>{const q=cqOf(l);return q==='Eingepackt?'?'eingepackt':q===CQ_DEF?'erledigt':'abgehakt'};
+const isPackName=n=>/pack/i.test(String(n||''));
+/* Check: alle Punkte einer Liste nacheinander mit Ja/Nein durchgehen (Vollbild). Ja hakt ab, Nein nimmt den Haken weg;
+   die Karte zeigt, ob und wann der Punkt schon abgehakt war. Rückreise-Check (mode 'back'): nur prüfen, Liste bleibt.
+   Ergebnis: fehlende Punkte, „jetzt … ✓“, „Fehlende nochmal prüfen“; letzter Check in der Liste (l.chk). */
+function chkTasks(l){const T=TS.tasks.filter(t=>t.list===l.id),m=T.some(t=>t.ord!=null);return T.slice().sort((a,b)=>m?(a.ord??(1e15+(a.ts||0)))-(b.ord??(1e15+(b.ts||0))):(a.ts||0)-(b.ts||0))}
+const chkWhen=ms=>new Date(ms).toLocaleString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace('.,','.');
+function chkBarHTML(l,all){const nd=all.filter(t=>t.done).length,c=l.chk;
+  return `<div class="chkbar"><div><b>${cqOf(l)==='Eingepackt?'?'🧳 ':''}${nd} von ${all.length} ${cqPart(l)}</b><small>${c&&c.at?(c.back?'Rückreise-Check: ':'letzter Check: ')+esc(chkWhen(c.at))+(c.miss?` · ${c.miss} fehlte${c.miss>1?'n':''}`:' · alles dabei'):'noch kein Check'}</small></div><button class="chip btn" data-chkgo="${l.id}">✓ Check</button></div>`}
+const packLists=()=>TS.lists.filter(l=>cqOf(l)==='Eingepackt?');
+function chkRemind(back){const PL=packLists();if(!PL.length)return '';
+  return `<div class="hc chkrem"><b>🧳 ${back?'Rückreise-Check':'Pack-Check'}</b><span>${back?'Ist alles wieder eingepackt?':'Vor der Abreise nochmal alles prüfen'}</span>${PL.map(l=>`<button class="lnk" data-chkgo="${l.id}${back?'|back':''}">${esc(l.name)} ›</button>`).join('')}</div>`}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-chkgo]');if(!b)return;e.preventDefault();const [id,m]=b.dataset.chkgo.split('|');checkDlg(id,m)});
+function checkDlg(id,mode,only){const l=TS.lists.find(x=>x.id===id);if(!l)return;const back=mode==='back';
+  let L=chkTasks(l);if(only)L=L.filter(t=>only.includes(t.id));if(!L.length)return undoToast('In dieser Liste steht noch nichts.',null,2500);
+  const ids=L.map(t=>t.id),res={},Q=back?'Wieder eingepackt?':cqOf(l),part=cqPart(l);let i=0,saved=false;
+  openSheet('<div id="chkroot"></div>',d=>{$('#dlg').classList.add('full');const root=d.querySelector('#chkroot');
+    const T=k=>TS.tasks.find(x=>x.id===ids[k]),head=`<div class="chkh"><button class="qbk" data-chkx aria-label="Zurück">‹</button><b>${back?'Rückreise-Check':'Check'} · ${esc(l.name)}</b></div>`;
+    const cnt=()=>{const v=Object.values(res);return {y:v.filter(x=>x==='y').length,n:v.filter(x=>x==='n').length}};
+    const next=()=>{i++;if(i<ids.length)card();else sum()};
+    const card=()=>{const t=T(i);if(!t)return next();const c=cnt();
+      const badge=t.done?`<span class="chkb ok">✓ ${part}${t.doneAt?' am '+esc(chkWhen(t.doneAt)):''}${t.doneBy&&kiWho(t.doneBy)?' · '+esc(kiWho(t.doneBy)):''}</span>`:`<span class="chkb">○ noch nicht ${part}</span>`;
+      root.innerHTML=head+`<div class="chkp"><i style="width:${Math.round(i/ids.length*100)}%"></i></div><div class="chkc"><span>Punkt ${i+1} von ${ids.length}</span><span>✓ ${c.y} · ✗ ${c.n}</span></div>
+        <div class="chkcard"><div class="chkq">${esc(Q)}</div><div class="chkit">${esc(t.text)}</div>${t.note?`<div class="chkn">${esc(String(t.note).split('\n')[0].slice(0,140))}</div>`:''}${t.who?`<div class="chkn">👤 ${esc(t.who)}</div>`:''}${badge}</div>
+        <div class="chknav"><button class="lnk" data-chkb${i?'':' disabled'}>‹ Zurück</button><button class="lnk" data-chks>Überspringen ›</button></div>
+        <div class="chkbtns"><button class="chkno" data-chka="n">✗ Nein</button><button class="chkyes" data-chka="y">✓ Ja</button></div>
+        <p class="chkhint">${back?'Nur zum Prüfen – die Liste bleibt, wie sie ist.':'Ja hakt in der Liste ab · Nein nimmt den Haken wieder weg'}</p>`;
+      root.querySelectorAll('[data-chkx]').forEach(b=>b.onclick=closeDlg);root.querySelectorAll('[data-chka]').forEach(b=>b.onclick=()=>answer(b.dataset.chka));
+      root.querySelector('[data-chkb]').onclick=()=>{if(i>0){i--;card()}};root.querySelector('[data-chks]').onclick=next};
+    const answer=a=>{const t=T(i);if(t){res[t.id]=a;if(!back){if(a==='y'&&!t.done)tsPutTask(tdMark(t,true));else if(a==='n'&&t.done)tsPutTask(tdMark(t,false))}}next()};
+    const sum=()=>{const miss=ids.filter(k=>res[k]==='n').map(k=>TS.tasks.find(x=>x.id===k)).filter(Boolean),c=cnt(),skip=ids.length-c.y-c.n;
+      if(!only){const cur=TS.lists.find(x=>x.id===id);if(cur)tsPutList({...cur,chk:{at:saved||Date.now(),by:FBX.user?FBX.user.uid:'',n:ids.length,ok:c.y,miss:miss.length,...(back?{back:1}:{})}});saved=saved||Date.now()}
+      root.innerHTML=head+`<div class="chksum"><h2>${miss.length?(miss.length<=2?'Fast alles dabei 👍':'Da fehlt noch etwas'):skip?'Alles Geprüfte ist dabei ✓':back?'Alles wieder eingepackt 🎉':'Alles dabei 🎉'}</h2>
+        <p class="src">${c.y} von ${ids.length} ${back?'wieder eingepackt':part}${skip?` · ${skip} übersprungen`:''}</p>
+        ${miss.length?`<b>Fehlt noch (${miss.length})</b><div class="chkmiss">${miss.map(t=>`<div><span>✗ ${esc(t.text)}</span><button class="lnk" data-chkok="${t.id}">jetzt ${back?'eingepackt':part} ✓</button></div>`).join('')}</div>`:''}
+        <div class="btns">${miss.length?'<button class="chip" data-chkre>Fehlende nochmal prüfen</button>':''}<button class="chip btn" data-chkx>Fertig</button></div></div>`;
+      root.querySelectorAll('[data-chkok]').forEach(b=>b.onclick=()=>{const t=TS.tasks.find(x=>x.id===b.dataset.chkok);if(t&&!back&&!t.done)tsPutTask(tdMark(t,true));res[b.dataset.chkok]='y';sum()});
+      const re=root.querySelector('[data-chkre]');if(re)re.onclick=()=>{const M=miss.map(t=>t.id);closeDlg();setTimeout(()=>checkDlg(id,mode,M),90)};
+      root.querySelectorAll('[data-chkx]').forEach(b=>b.onclick=closeDlg)};
+    card()})}
 function listDlg(id){
   const l=id?TS.lists.find(x=>x.id===id):null;
   openSheet(`<div class="hd"><h3 style="margin:0">${l?'Liste bearbeiten':'Neue Liste'}</h3></div>
   <form class="sform" id="lf"><label>Name<input name="n" required maxlength="60" value="${esc(l?l.name:'')}" placeholder="z. B. Einpacken"></label>
   ${TS.mode==='db'?`<label class="pick" style="flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" name="pv" ${l&&l.priv?'checked':''} style="width:auto"> 🔒 Nur für mich (die anderen sehen diese Liste nicht)</label>`:''}
+  <label>Frage beim Check<select name="cq"><option value="Erledigt?">Erledigt?</option><option value="Eingepackt?">Eingepackt?</option><option value="*">Eigene Frage …</option></select></label>
+  <label id="lcqo" hidden>Eigene Frage<input name="cqo" maxlength="40" placeholder="z. B. Dabei?"></label>
   <div class="btns"><button class="chip btn" type="submit">Speichern</button><button class="chip" type="button" data-close>Abbrechen</button>${l?'<button class="chip del" type="button" id="ldel">Liste löschen</button>':''}</div></form>`,d=>{
-    const f=d.querySelector('#lf');
+    const f=d.querySelector('#lf'),co=d.querySelector('#lcqo'),q0=l?cqOf(l):CQ_DEF;let touched=!!l;
+    const setQ=q=>{const std=['Erledigt?','Eingepackt?'].includes(q);f.cq.value=std?q:'*';co.hidden=std;if(!std)f.cqo.value=q};setQ(q0);
+    f.cq.onchange=()=>{touched=true;co.hidden=f.cq.value!=='*';if(!co.hidden)f.cqo.focus()};
+    // neue Liste „Packliste …“: Frage „Eingepackt?“ vorschlagen, solange nicht selbst gewählt
+    f.n.addEventListener('input',()=>{if(!touched)setQ(isPackName(f.n.value)?'Eingepackt?':CQ_DEF)});
     f.onsubmit=ev=>{ev.preventDefault();const n=f.n.value.trim();if(!n)return;
-      const pv=!!(f.pv&&f.pv.checked);
-      if(l){if(!!l.priv!==pv)tsMoveList({...l,name:n},pv);else tsPutList({...l,name:n})}else{const o={id:nid('l'),name:n,ord:Date.now()};if(pv){o.priv=true;o.owner=FBX.user?FBX.user.uid:''}tsPutList(o);tdList=o.id}closeDlg();renderPanel()};
+      const pv=!!(f.pv&&f.pv.checked),cq=f.cq.value==='*'?(f.cqo.value.trim().slice(0,40)||CQ_DEF):f.cq.value,qx=o=>{if(cq===CQ_DEF)delete o.cq;else o.cq=cq;return o};
+      if(l){if(!!l.priv!==pv)tsMoveList(qx({...l,name:n}),pv);else tsPutList(qx({...l,name:n}))}else{const o=qx({id:nid('l'),name:n,ord:Date.now()});if(pv){o.priv=true;o.owner=FBX.user?FBX.user.uid:''}tsPutList(o);tdList=o.id}closeDlg();renderPanel()};
     const dl=d.querySelector('#ldel');if(dl)dl.onclick=()=>{const L={...l},T=TS.tasks.filter(t=>t.list===l.id).map(t=>({...t}));tsDelList(l.id);tdList=null;closeDlg();renderPanel();
       undoToast(`Liste „${L.name}“ gelöscht${T.length?' (mit '+T.length+' Aufgaben)':''}.`,()=>{tsPutList(L);T.forEach(tsPutTask);tdList=L.id;renderPanel()})};
   });
@@ -1380,7 +1430,7 @@ function bindTodo(a){
   a.querySelectorAll('[data-tdw]').forEach(b=>b.onclick=()=>{tdWho=b.dataset.tdw;renderPanel()});
   a.querySelectorAll('[data-newlist]').forEach(b=>b.onclick=()=>listDlg(null));
   a.querySelectorAll('[data-editlist]').forEach(b=>b.onclick=()=>listDlg(b.dataset.editlist));
-  a.querySelectorAll('[data-tdone]').forEach(c=>c.onchange=()=>{const t=TS.tasks.find(x=>x.id===c.dataset.tdone);if(t)tsPutTask({...t,done:c.checked})});
+  a.querySelectorAll('[data-tdone]').forEach(c=>c.onchange=()=>{const t=TS.tasks.find(x=>x.id===c.dataset.tdone);if(t)tsPutTask(tdMark(t,c.checked))});
   a.querySelectorAll('[data-tedit]').forEach(b=>{const f=()=>taskDlg(b.dataset.tedit);b.onclick=f;b.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();f()}}});
   a.querySelectorAll('[data-sdone]').forEach(c=>c.onchange=()=>{const [tid,sid]=c.dataset.sdone.split('|'),t=TS.tasks.find(x=>x.id===tid);if(t)tsPutTask({...t,subs:(t.subs||[]).map(x=>x.id===sid?{...x,done:c.checked}:x)})});
   a.querySelectorAll('[data-tsub]').forEach(b=>b.onclick=()=>taskDlg(b.dataset.tsub,true));
@@ -2887,7 +2937,8 @@ function todayPanel(){
   if((TODAY>=first&&TODAY<=last)||(todayOff&&byDay(todayOff))){
     const tp=D.ports.find(q=>q.date===TODAY);const p=todayOff&&byDay(todayOff)?byDay(todayOff):tp,isT=p===tp;
     const land=(p.land||'').split(',').pop().replace(/\s*\(Inselstaat\)/,'').trim();
-    return `${dnavHTML(p,'tdn')}<div class="dhd"><span class="tdk">${isT?'Heute · ':''}Tag ${p.day} · ${esc(fmtDate(p.date))}${land?' · '+esc(land):''}</span><h2>${esc(p.name)}</h2></div>${(x=>x?`<div class="nowbox">${x}</div>`:'')(aabHTML(p)+(isT?nowNextHTML(p):''))}${tipHTML('today')}${infoHTML(p)}<div class="todayh"><h3>Tagesplan</h3><button class="lnk" data-open data-d="${p.day}">Details ›</button></div>${dayView(p,1)}`;
+    const rem=isT&&p.day===1?chkRemind(false):isT&&p.day>=D.ports.length-1&&D.ports.length>2?chkRemind(true):'';
+    return `${rem?`<div class="hcards chkremw">${rem}</div>`:''}${dnavHTML(p,'tdn')}<div class="dhd"><span class="tdk">${isT?'Heute · ':''}Tag ${p.day} · ${esc(fmtDate(p.date))}${land?' · '+esc(land):''}</span><h2>${esc(p.name)}</h2></div>${(x=>x?`<div class="nowbox">${x}</div>`:'')(aabHTML(p)+(isT?nowNextHTML(p):''))}${tipHTML('today')}${infoHTML(p)}<div class="todayh"><h3>Tagesplan</h3><button class="lnk" data-open data-d="${p.day}">Details ›</button></div>${dayView(p,1)}`;
   }
   const ship=(document.querySelector('.tl-ship')||{}).outerHTML||'';
   if(TODAY>last)return `<div class="eyebrow">Mein Tag</div><div class="hero"><div class="hship">${ship}</div><h2>Willkommen zu Hause</h2><p>Die Reise ist vorbei. Schön war’s.</p></div><p><button class="chip btn" data-trip>Reiseplan ansehen</button></p>`;
@@ -2901,7 +2952,7 @@ function todayPanel(){
   const until=ts?`bis zur Abreise am ${esc(fmtDate(ts.a.dd))} um ${esc(ts.a.dt)} ab ${esc(tvShort(ts.a.f,1))}.<br>${CRUISE?'Einschiffung':'Erster Tag'} am ${esc(fmtDate(first))}${p1?' in '+esc(p1.name):''}.`
     :CRUISE?`bis zur Einschiffung am ${esc(fmtDate(first))}${p1?' in '+esc(p1.name):''}.`:`bis zum Reisestart am ${esc(fmtDate(first))}${p1?' · erster Ort: '+esc(p1.name):''}.`;
   return `<div class="eyebrow">Mein Tag</div><div class="hero"><div class="hship">${ship}</div><div class="hbig">${big}</div><p>${until}<br>Danach ${TRIP_NIGHTS} Nächte${TRIP.region?' '+esc(TRIP.region):''}.</p></div>
-  <div class="hcards">
+  <div class="hcards">${dep<=1?chkRemind(false):''}
   <div class="hc"><b>Aufgaben</b><span>${open.length?open.length+' offen'+(due.length?', '+due.length+' jetzt fällig':''):'alles erledigt'}</span>${nx.map(t=>`<small>${esc(fmtDate(t.due))} · ${esc(t.text)}</small>`).join('')}<button class="lnk" data-golist>ToDos öffnen ›</button></div>
   <div class="hc"><b>${HAS_EX?'Ausflüge':'Tagesplan'}</b><span>${HAS_EX?`${n} gewählt · ${eur(sum)} p. P.`:own+' '+(own===1?'Eintrag':'Einträge')}</span><small>${own?own+' eigene'+(own>1?' Einträge':'r Eintrag')+' im Plan':'Noch keine eigenen Einträge'}</small><button class="lnk" data-trip>Reiseplan öffnen ›</button></div>
   ${tvBlock('out','sum')}<div class="hc"><b>Tag 1</b><span>${esc(p1.name)}</span><small>${esc(p1.times||(CRUISE?'Einschiffung':'Start'))}</small><button class="lnk" data-tdn="1">Ansehen ›</button></div></div>

@@ -700,6 +700,50 @@ test('orte im eintrag: am Handy lange drücken und ziehen sortiert im Fenster (k
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('check: Liste mit Frage, Ja hakt ab (mit Zeitpunkt), Nein nimmt den Haken weg, Ergebnis, Fehlende nochmal, letzter Check', async ({ browser, base }) => {
+  const c = await H.context(browser), p = await H.open(c, base, H.trip('kreuzfahrt'), '#todos');
+  await p.evaluate(() => listDlg()); await p.waitForTimeout(300); await p.fill('#lf [name=n]', 'Packliste Test');
+  ok((await p.evaluate(() => document.querySelector('#lf [name=cq]').value)) === 'Eingepackt?', 'Frage für Packliste vorgeschlagen');
+  await p.click('#lf button[type=submit]'); await p.waitForTimeout(300);
+  ok((await p.evaluate(() => TS.lists.find(l => l.id === tdList).cq)) === 'Eingepackt?', 'Frage gespeichert');
+  await p.evaluate(() => { ['Pass', 'Kabel', 'Maske'].forEach((t, i) => tsPutTask({ id: 'k' + i, list: tdList, text: t, done: i === 0, ...(i === 0 ? { doneAt: Date.parse('2099-04-30T16:40:00Z'), doneBy: 'x' } : {}), ord: i * 10, ts: i })); renderPanel(); });
+  await p.waitForTimeout(300); ok(/1 von 3 eingepackt/.test(await p.evaluate(() => document.querySelector('.chkbar').innerText)), 'Leiste');
+  await p.click('.chkbar [data-chkgo]'); await p.waitForTimeout(400);
+  const txt = () => p.evaluate(() => document.querySelector('#chkroot').innerText.replace(/\s+/g, ' '));
+  let t = await txt(); ok(/Eingepackt\? Pass ✓ eingepackt am .*30\.04\./.test(t), 'Karte 1: ' + t);
+  await p.click('[data-chka="n"]'); await p.waitForTimeout(200); t = await txt(); ok(/Kabel ○ noch nicht eingepackt/.test(t), 'Karte 2: ' + t);
+  await p.click('[data-chka="y"]'); await p.waitForTimeout(200); await p.click('[data-chks]'); await p.waitForTimeout(300);
+  t = await txt(); ok(/1 von 3 eingepackt · 1 übersprungen/.test(t) && /Fehlt noch \(1\) ✗ Pass/.test(t), 'Ergebnis: ' + t);
+  const L = await p.evaluate(() => TS.tasks.filter(t => t.list === tdList).map(t => [t.text, !!t.done, !!t.doneAt, t.doneBy || '']));
+  ok(JSON.stringify(L) === JSON.stringify([['Pass', false, false, ''], ['Kabel', true, true, ''], ['Maske', false, false, '']]), 'Liste: ' + JSON.stringify(L));
+  ok((await p.evaluate(() => TS.lists.find(l => l.id === tdList).chk.miss)) === 1, 'letzter Check gemerkt');
+  await p.click('[data-chkre]'); await p.waitForTimeout(500); t = await txt(); ok(/Punkt 1 von 1 .* Pass/.test(t), 'Fehlende nochmal: ' + t);
+  await p.click('[data-chka="y"]'); await p.waitForTimeout(300); ok(/Alles dabei/.test(await txt()), 'Alles dabei');
+  ok(await p.evaluate(() => TS.tasks.find(t => t.id === 'k0').done && !!TS.tasks.find(t => t.id === 'k0').doneAt), 'nachgeholt abgehakt');
+  await p.evaluate(() => closeDlg()); await p.waitForTimeout(200);
+  // Abhaken direkt in der Liste merkt den Zeitpunkt; Abwählen entfernt ihn
+  await p.evaluate(() => { const x = document.querySelector('[data-tdone="k2"]'); x.checked = true; x.dispatchEvent(new Event('change')); });
+  ok(await p.evaluate(() => !!TS.tasks.find(t => t.id === 'k2').doneAt), 'Zeitpunkt beim Abhaken');
+  // Eigene Frage
+  await p.evaluate(() => listDlg(tdList)); await p.waitForTimeout(300); await p.selectOption('#lf [name=cq]', '*'); await p.fill('#lf [name=cqo]', 'Dabei?'); await p.click('#lf button[type=submit]'); await p.waitForTimeout(300);
+  ok((await p.evaluate(() => [cqOf(TS.lists.find(l => l.id === tdList)), cqPart(TS.lists.find(l => l.id === tdList))].join())) === 'Dabei?,abgehakt', 'eigene Frage');
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+test('check: Erinnerung am Abreisetag, Rückreise-Check an den letzten Tagen ändert die Liste nicht', async ({ browser, base }) => {
+  const t = H.trip('kreuzfahrt'), at = d => `localStorage.setItem('rp-sim', JSON.stringify({ off: Date.parse('${d}T09:00:00Z') - Date.now() }));`;
+  const setup = () => { tsPutList({ id: 'P', name: 'Packliste', cq: 'Eingepackt?' }); tsPutTask({ id: 'a', list: 'P', text: 'Pass', done: true, ts: 1 }); tsPutTask({ id: 'b', list: 'P', text: 'Kabel', done: false, ts: 2 }); renderPanel(); };
+  const c = await H.context(browser); let p = await H.open(c, base, t, '#heute', at(t.trip.start));
+  await p.evaluate(setup); await p.waitForTimeout(300);
+  ok(/Pack-Check/i.test(await p.evaluate(() => document.querySelector('#panel').innerText)), 'Erinnerung am Abreisetag');
+  await p.close(); p = await H.open(c, base, t, '#heute', at(t.trip.end)); await p.evaluate(setup); await p.waitForTimeout(300);
+  ok(/Rückreise-Check/i.test(await p.evaluate(() => document.querySelector('#panel').innerText)), 'Rückreise-Erinnerung');
+  await p.click('[data-chkgo="P|back"]'); await p.waitForTimeout(400);
+  ok(/Wieder eingepackt\?/.test(await p.evaluate(() => document.querySelector('#chkroot').innerText)), 'Rückreise-Frage');
+  await p.evaluate(() => document.querySelector('[data-chka="n"]').click()); await p.waitForTimeout(150); await p.evaluate(() => document.querySelector('[data-chka="y"]').click()); await p.waitForTimeout(300);   // Knöpfe per Skript: das Band der Zeit-Simulation liegt darüber
+  ok(await p.evaluate(() => TS.tasks.find(x => x.id === 'a').done === true && TS.tasks.find(x => x.id === 'b').done === false), 'Rückreise-Check ändert die Liste nicht');
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

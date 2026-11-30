@@ -252,6 +252,20 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax
 .kdr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 8px}.kdt b,.kdh b{display:block}.kdt small,.kdh small{display:block}.kdb{display:flex;align-items:center;gap:10px;margin-top:6px}.kdb .chip{padding:6px 12px}
 .sform label.ckl{flex-direction:row;align-items:center;gap:8px;flex:0 0 auto;font-size:15px;color:var(--ink)}.sform label.ckl input{width:20px;height:20px;margin:0}
 .exol{margin:6px 0 8px;line-height:1.7}
+/* Check einer Liste (checkDlg, chkBarHTML, chkRemind) */
+.chkbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.chkbar small{display:block;color:var(--muted);font-size:12px;margin-top:2px}.chkbar b{font-size:14px}
+#chkroot{display:flex;flex-direction:column;min-height:calc(100dvh - 40px);padding:calc(10px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box}.chkh{display:flex;align-items:center;gap:8px;margin:0 0 6px}.chkh b{font-size:17px}
+.chkp{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.chkp i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.chkc{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin:6px 0 12px}
+.chkcard{flex:1;min-height:220px;border:1px solid var(--line);border-radius:18px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;gap:6px}
+.chkq{color:var(--muted);font-size:15px}.chkit{font-size:30px;font-weight:700;line-height:1.2;word-break:break-word}.chkn{color:var(--muted);font-size:14px}
+.chkb{margin-top:10px;font-size:13px;padding:5px 12px;border-radius:14px;background:var(--line);color:var(--muted)}.chkb.ok{background:#d3f2dc;color:#1b7a3a}
+.chknav{display:flex;justify-content:space-between;margin:10px 4px}.chknav .lnk[disabled]{opacity:.35}
+.chkbtns{display:flex;gap:12px}.chkbtns button{flex:1;font:700 20px var(--body);padding:20px 0;border-radius:16px;border:0;cursor:pointer}.chkno{background:#fde2e1;color:#b42318}.chkyes{background:#d3f2dc;color:#1b7a3a}
+.chkhint{text-align:center;color:var(--muted);font-size:12px;margin:8px 0 0}.chksum h2{margin:6px 0 4px}.chkmiss{border:1px solid #f3b4b0;background:#fff4f3;border-radius:14px;padding:4px 14px;margin:8px 0 14px}
+.chkmiss div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f6d4d1;color:#1f2a33}.chkmiss div:last-child{border:0}.chkremw{margin-bottom:12px}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .chkb.ok,:root:not([data-theme="light"]) .chkyes{background:#1d4a2c;color:#b5ecc6}:root:not([data-theme="light"]) .chkno{background:#4d2422;color:#ffc9c5}:root:not([data-theme="light"]) .chkmiss{background:#3a2423;border-color:#6b3532}:root:not([data-theme="light"]) .chkmiss div{color:var(--ink);border-color:#6b3532}}
+:root[data-theme="dark"] .chkb.ok,:root[data-theme="dark"] .chkyes{background:#1d4a2c;color:#b5ecc6}:root[data-theme="dark"] .chkno{background:#4d2422;color:#ffc9c5}:root[data-theme="dark"] .chkmiss{background:#3a2423;border-color:#6b3532}:root[data-theme="dark"] .chkmiss div{color:var(--ink);border-color:#6b3532}
 /* Orte in einem Eintrag (oriFullHTML/oriShortHTML/oriEditor) */
 .orl{margin:8px 0 2px 2px;padding:2px 0 2px 12px;border-left:3px solid color-mix(in srgb,var(--plan) 55%,transparent)}.orh{font-size:13px;color:var(--muted);margin:0 0 2px}
 .orr{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px}.orn{flex:1;min-width:0}.orn b{font-weight:600}.orn small{display:block;color:var(--muted);font-size:12px}

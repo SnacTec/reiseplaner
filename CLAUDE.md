@@ -61,6 +61,9 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - Kein Wischen-Löschen mehr (auch nicht bei ToDos); Löschen per Antippen im Fenster (Tipps: `tipDlg` „Aus dem Plan entfernen“).
   Waagerechtes Wischen auf der Tagesseite wechselt überall den Tag, auch auf Einträgen.
   „+ Eintrag/+ Datei“ nur auf der Tagesseite. Scroll-Stelle je Hauptseite (`restoreScroll`), erneutes Tippen = nach oben.
+- Check einer Liste (`checkDlg`): alle Punkte nacheinander Ja/Nein (Vollbild), Ja hakt ab, Nein nimmt den Haken weg; Karte zeigt „… am“ (`doneAt`/`doneBy`, `tdMark`).
+  Frage je Liste `l.cq` (Erledigt?/Eingepackt?/eigene; „Pack…“ im Namen schlägt Eingepackt? vor), Leiste `chkBarHTML`, letzter Check `l.chk`.
+  Erinnerung in „Mein Tag“ (`chkRemind`): Tag vor/am Abreisetag Pack-Check, letzte zwei Tage Rückreise-Check (`mode 'back'`, ändert die Liste nicht).
 - Orte im Eintrag (`it.orte`, ohne Uhrzeit, gemeinsam abhakbar): Tagesseite/Mein Tag volle Liste (`oriFullHTML`), Reiseplan Kurzzeile (`oriShortHTML`),
   Bearbeiten im Eintrag-Fenster (`oriEditor`: Suche, Google-Maps-Link, aus Tipps, Notiz, lange drücken sortiert – `sortDrop` Schlüssel `orte`), Punkte auf der Karte; Konnektor-Feld `orte`.
 - Hafentag (Kreuzfahrt, `dayView`): Bord-Einträge vor dem Landgang stehen vor „Ab Schiff“, „Zurück an Bord“ folgt nach dem letzten Landgang-Eintrag.

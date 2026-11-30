@@ -329,7 +329,7 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     const t = docs('tasks').find(x => x.text === 'Reisepass prüfen'); assert.equal(t.list, 'l1'); assert.equal(t.done, false); assert.equal(t.due, '2099-04-20'); assert.equal(t.ki.neu, 1);
     assert.equal((await W(WT.access_token, 'aufgabe_anlegen', { text: 'X', liste: 'Gibtsnicht' })).err, true);
     assert.equal((await W(WT.access_token, 'aufgabe_anlegen', { text: 'X', faellig: 'morgen' })).err, true);
-    const d = await W(WT.access_token, 'aufgabe_erledigt', { id: 't2' }); assert.match(d.t, /Erledigt: Sonnencreme/); assert.equal(S.D.get('trips/' + id + '/tasks/t2').done, true);
+    const d = await W(WT.access_token, 'aufgabe_erledigt', { id: 't2' }); assert.match(d.t, /Erledigt: Sonnencreme/); assert.equal(S.D.get('trips/' + id + '/tasks/t2').done, true); assert.ok(S.D.get('trips/' + id + '/tasks/t2').doneAt > 0 && S.D.get('trips/' + id + '/tasks/t2').doneBy === 'uidA', 'Zeitpunkt/Person beim Abhaken');
     assert.equal((await W(WT.access_token, 'aufgabe_erledigt', { id: 't1' })).err, true, 'private Aufgabe');
     assert.equal((await W(WT.access_token, 'aufgabe_erledigt', { id: 'tp' })).err, true, 'Aufgabe einer privaten Liste');
   });

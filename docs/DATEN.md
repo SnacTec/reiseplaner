@@ -10,6 +10,8 @@ trips/<trip-id>/stays/<id>         { n, addr, lat, lon, d1 (Anreisetag), d2 (Abr
 trips/<trip-id>/travel/out|back    { mode: plane|train|car|bus, segs:[{f,t:{n,c,lat,lon,tz}, dd,dt,ad,at (Ortszeit), no, al, seat:{<uid>:"23A"} (Sitzplatz je Mitreisendem), km, min}], ref, note }
 trips/<trip-id>/members/<uid>      { n: Name, l: Buchstabe, c: Farbnummer, ts } – Mitreisende, legt sich bei der ersten Anmeldung selbst an
 trips/<trip-id>/users/<uid>/lists|tasks   private Listen/Aufgaben (Regel: nur die Person selbst)
+  Liste: {name, ord, priv?, owner?, cq? (Frage beim Check, Standard „Erledigt?“), chk? {at, by, n, ok, miss, back?} (letzter Check)}
+  Aufgabe: {…, done, doneAt?, doneBy? (Zeitpunkt/Person beim Abhaken – App und Konnektor)}
 ships/<ship-id>                    { name, short, deckNote, json: "<Deckplan>", drinks: "<Getränkekarte>" }
 config/kientwuerfe                 { list:[{k, id, title, kind, start, end, by, at}] } – Verzeichnis der Reise-Entwürfe von Claude
 config/kientwurf_<trip-id>         { id, title, kind, start, end, days, by, at, json: "<geprüfte Import-Datei>", size, warn:[…], ttl }
