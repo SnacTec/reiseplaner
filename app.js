@@ -537,23 +537,12 @@ function sortDrop(key,ids){
 })();
 /* Wischen nach links zum Löschen (Reiseplan, Mein Tag) */
 let swJust=0;
-function swDelete(code){const [k,d,x]=code.split('|');
-  if(k==='din'){const r=dinRow(byDay(+d));if(r)dinSkip(+d,!r.skip);return}
-  if(k==='task'){const T=TS.tasks.find(t=>t.id===d);if(!T)return;const c={...T};tsDelTask(d);renderPanel();undoToast(`Aufgabe „${c.text}“ gelöscht.`,()=>{tsPutTask(c);renderPanel()});return}
-  if(k==='trm'){const u=planSnap(+d),n=rmName(+d,+x);plan[+d].splice(+x,1);savePlan();renderPanel();renderDays();updatePills();{const pp=byDay(+d);if(sel===+d&&pp&&pm(pp))drawPort(pp,true)}undoToast(`„${n}“ aus Tag ${d} entfernt.`,u)}
-  else{const p=byDay(+d),e=p&&p.ex.find(z=>z.c===x);if(e){const u=picksSnap();setPick(p,e,false);savePlan();renderPanel();renderDays();updatePills();undoToast(`Ausflug ${e.c} abgewählt.`,u)}}}
-(function(){let st=null;
-  document.addEventListener('pointerdown',e=>{const r=e.target.closest&&e.target.closest('.swr>[data-swdel]');if(!r||!/^task\|/.test(r.dataset.swdel)||e.button>0||e.target.closest('input,select,textarea'))return;st={r,x:e.clientX,y:e.clientY,id:e.pointerId,on:false,dx:0}});
-  document.addEventListener('pointermove',e=>{if(!st||e.pointerId!==st.id)return;if(sortLift){st=null;return}const dx=e.clientX-st.x,dy=e.clientY-st.y;
-    if(!st.on){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){st=null;return}if(dx<-10&&Math.abs(dx)>Math.abs(dy)*1.4){st.on=true;st.r.classList.add('drag');st.r.parentElement.classList.add('swiping');try{st.r.setPointerCapture(e.pointerId)}catch(x){}}else return}
-    st.dx=Math.min(0,dx);st.r.style.transform=`translateX(${st.dx}px)`});
-  const end=e=>{if(!st||e.pointerId!==st.id)return;const s0=st;st=null;if(!s0.on)return;swJust=Date.now();s0.r.classList.remove('drag');setTimeout(()=>s0.r.parentElement&&s0.r.parentElement.classList.remove('swiping'),260);
-    const w=s0.r.offsetWidth;if(e.type==='pointerup'&&s0.dx<-Math.min(110,w*.35)){s0.r.style.transform=`translateX(${-w}px)`;setTimeout(()=>swDelete(s0.r.dataset.swdel),180)}else s0.r.style.transform=''};
-  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+/* Wischen-Löschen gibt es nicht mehr (auch nicht bei ToDos) – Löschen im Bearbeiten-Fenster. Klick nach Ziehen/Sortieren unterdrücken: */
+(function(){
   window.addEventListener('click',e=>{if(Date.now()-swJust<300){e.stopPropagation();e.preventDefault()}},true);
 })();
 /* Einmalige Tipps: erscheinen, bis man sie mit „Verstanden“ schließt */
-const TIPS={todo:'Antippen bearbeitet · nach links wischen löscht · lange drücken und ziehen sortiert.',plan:'Eintrag antippen zum Bearbeiten oder Löschen · lange drücken und an eine andere Stelle ziehen legt ihn auf diese Uhrzeit.',
+const TIPS={todo:'Antippen bearbeitet (dort auch löschen) · lange drücken und ziehen sortiert.',plan:'Eintrag antippen zum Bearbeiten oder Löschen · lange drücken und an eine andere Stelle ziehen legt ihn auf diese Uhrzeit.',
   port:'Die Stecknadel rechts auf der Karte zeigt Restaurants, Strände, Läden und mehr aus OpenStreetMap.',deck:'Kategorie antippen (z. B. Bars) zeigt alle Treffer an Bord, sortiert nach Nähe. „Weg“ beschreibt den Weg dorthin.',
   today:'Nach links oder rechts wischen wechselt den Tag.'};
 const tipDone=()=>{try{return JSON.parse(localStorage.getItem('rp-tips')||'[]')}catch(e){return []}};
@@ -670,10 +659,13 @@ function dayView(p,today){
     const ex=[c.fee?`Eintritt ca. ${moneyU(c.fee*2,c.u)} für zwei`:'',c.cost?`Taxi ca. ${moneyU(c.cost,c.u)} pro Auto`:''].filter(Boolean).join(' · ');
     if(ex)o+=`<p class="src mkx">${esc(ex)} (Richtwerte)</p>`;return o};
   h+=travelTop(p,1);
-  if(port&&CRUISE)h+=mk(hm(c.W.on),'🚢 Ab Schiff');
-  const EMPTY=!c.rows.length;if(EMPTY&&!embMarks(p).length)h+=`<p class="dempty">Noch nichts geplant.</p>`;
+  // Hafentag (Kreuzfahrt): Einträge an Bord vor dem Landgang (z. B. Frühstück) stehen vor „Ab Schiff“;
+  // „Zurück an Bord“ folgt nach dem letzten Landgang-Eintrag (Ausflug/Ort an Land), nicht vor dem ersten Bord-Eintrag
+  const land=r=>!r.board&&!r.dinner,lastLand=c.rows.reduce((k,r,i)=>land(r)?i:k,-1);if(lastLand<0)backDone=true;
+  let onDone=!(port&&CRUISE);const onMark=()=>{if(onDone)return '';onDone=true;return mk(hm(c.W.on),'🚢 Ab Schiff')};
+  const EMPTY=!c.rows.length;if(EMPTY)h+=onMark();if(EMPTY&&!embMarks(p).length)h+=`<p class="dempty">Noch nichts geplant.</p>`;
   const EX=embMarks(p),exFlush=a=>{while(EX.length&&(a==null||EX[0].a<=a)){const x=EX.shift();h+=mk(x.t,x.h)}};
-  c.rows.forEach(r=>{if(r.a!=null)exFlush(r.a);if(!backDone&&(r.dinner||r.board))h+=back();
+  c.rows.forEach((r,i)=>{if(r.a!=null)exFlush(r.a);if(!onDone&&!(r.board&&r.a!=null&&r.a<c.W.on))h+=onMark();if(!backDone&&i>lastLand)h+=back();
     if(r.dinner){h+=dinBlkHTML(p,r);return}
     const lt=r.lg?legTxt(r.lg):'';if(lt)h+=`<div class="lg">${esc(lt)}</div>`;
     const lv=rowLive(p,r),g=r.q.g;
@@ -682,7 +674,7 @@ function dayView(p,today){
     const act=r.tour?`data-exinfo="${p.day}|${esc(r.e.c)}"`:r.x?(r.s.lat!=null?`data-pinfo="${p.day}|${r.pi}"`:`data-pedit="${p.day}|${r.pi}"`):`data-tipdlg="${p.day}|${r.s.i}"`;
     h+=`<div class="blk${lv?' '+lv:''}" ${r.tour?`data-sortfix="day${p.day}"`:`data-sortk="day${p.day}" data-sid="${r.pi}"`} data-a="${r.a??''}" data-b="${r.b??''}" data-st="${r.st||60}"><div class="t">${r.a==null?'–':hm(r.a)}</div><div class="swr blkw"><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="c" style="--c:${rowColor(r)}" data-swdel="${del}" ${act} tabindex="0" role="button">${lv==='live'?liveBadge(p,r):''}<h4>${r.tour?'<span class="tcos">'+esc(OP)+'</span> ':''}${r.x&&r.s.lat!=null?'<span class="tpin">★</span> ':''}${r.x&&r.s.ki?'<span class="kim" title="Von Claude eingetragen oder geändert">🤖</span> ':''}${r.x&&r.s.dk?'🛳 ':''}${esc(r.q.n)}</h4><div class="m">${esc(meta)}${r.x&&r.s.dk?` · <span class="tmore" data-dkgo="${r.s.dk}|${r.s.dv}" role="link" tabindex="0">Deckplan ›</span>`:''}</div>${r.x&&g.n?`<div class="m">${esc(g.n)}</div>`:''}</div></div></div>`;
   });
-  exFlush(null);h+=back();
+  exFlush(null);h+=onMark()+back();
   if(!today)h+=`<div class="dyadd"><button class="lnk addpt" data-addmode="eigen">+ Eintrag</button></div>`;
   h+=travelBottom(p)+fRowsHTML(p)+(today?'':`<div class="dyadd dyaddf"><button class="lnk addpt" data-fadd="${p.day}">+ Datei</button></div>`);
   return tvDayHTML(p,'out')+h+`</div>`+tvDayHTML(p,'back');
@@ -988,7 +980,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   if(a.hasAttribute('data-fbretry')){fbRetry();return}
   if(a.hasAttribute('data-fbin'))fbSignIn();else if(a.hasAttribute('data-fbout'))fbSignOut();else fbSignOut()});
 function fbBtns(){if(!FBX.on||!FBX.user)return '';return (fbFix==='lp'?` <button class="chip btn" data-fbfix style="padding:2px 8px">Verbindung reparieren</button>`:fbFix==='retry'?` <button class="chip btn" data-fbretry style="padding:2px 8px">Neu verbinden</button>`:'')+` <button class="chip" data-fbout style="padding:2px 8px">Abmelden</button>`}
-const APP_VER='29.11. · R132';
+const APP_VER='30.11. · R133';
 function kontoHTML(){if(!FBX.on)return '';
   return '<b style="font-size:13px">Konto</b><p class="src" style="margin:2px 0 8px">'+(FBX.user?'Angemeldet als '+esc(FBX.user.email||'')+'. Auswahl, eigene Einträge, Listen und Favoriten werden gemeinsam gespeichert.':'Nicht angemeldet.')+'</p>'+
    (FBX.user?'<div class="osmrow" style="margin:0 0 10px"><span>🏠 Zuhause</span><div>'+(homeGet()?'<b>'+esc(homeGet().n||'')+'</b>'+(homeGet().a?'<br><small>'+esc(homeGet().a)+'</small>':'')+'<br>':'<span class="src">noch nicht festgelegt</span><br>')+'<button class="lnk" data-homeset>'+(homeGet()?'Ändern ›':'Festlegen ›')+'</button><small class="src" style="display:block">Wird bei An- und Abreise als Vorschlag angeboten. Gespeichert in deinem Konto.</small></div></div>'+
@@ -1265,7 +1257,7 @@ function todoPanel(){
     ${cur&&!ro?`<button class="tdmore" data-editlist="${cur.id}" aria-label="Liste „${esc(cur.name)}“ umbenennen oder löschen" title="Liste umbenennen oder löschen">⋯</button>`:''}</div>`;
   if(cur&&!ro)h+=`<form class="tdadd" id="tdquick"><input name="q" maxlength="140" placeholder="Neue Aufgabe in „${esc(cur.name)}“ …" aria-label="Neue Aufgabe" autocomplete="off"><button type="submit" aria-label="Aufgabe hinzufügen">+</button></form>`;
   const row=t=>{const l=L.find(x=>x.id===t.list),dl=t.due?dueLbl(t.due):null,sb=t.subs||[],sd=sb.filter(x=>x.done).length,so=tdSubOpen.has(t.id);
-    return `<div class="swr td" ${!ro&&!t.done&&tdList!=='due'&&tdWho==='all'?`data-sortk="task" data-sid="${t.id}"`:''}><div class="swbg" aria-hidden="true">Löschen 🗑</div><div class="tr2${t.done?' done':''}" ${ro?'':`data-swdel="task|${t.id}"`}><label class="tchk"><input type="checkbox" data-tdone="${t.id}" ${t.done?'checked':''} ${ro?'disabled':''} aria-label="Erledigt: ${esc(t.text)}"></label>
+    return `<div class="swr td" ${!ro&&!t.done&&tdList!=='due'&&tdWho==='all'?`data-sortk="task" data-sid="${t.id}"`:''}><div class="tr2${t.done?' done':''}" ${ro?'':`data-swdel="task|${t.id}"`}><label class="tchk"><input type="checkbox" data-tdone="${t.id}" ${t.done?'checked':''} ${ro?'disabled':''} aria-label="Erledigt: ${esc(t.text)}"></label>
     <div class="tr2b" ${ro?'':`data-tedit="${t.id}" tabindex="0" role="button" aria-label="Aufgabe „${esc(t.text)}“ bearbeiten"`}><div class="ttx">${esc(t.text)}</div>
       ${(t.who||dl||sb.length||t.note||(tdList==='due'&&l))?`<div class="tr2m">${tdAvatar(t.who)}${dl?`<span class="tdue ${dl.c}">${esc(dl.t)}</span>`:''}${tdList==='due'&&l?`<span class="tlst">${esc(l.name)}</span>`:''}${t.note?`<span class="tnote1">${esc(t.note.split('\n')[0])}</span>`:''}</div>`:''}</div>
     ${sb.length?`<button class="tsubn${so?' on':''}" data-tsubt="${t.id}" aria-expanded="${so}" aria-label="Unteraufgaben ${sd} von ${sb.length}">☑ ${sd}/${sb.length}</button>`:''}
@@ -3215,9 +3207,9 @@ setInterval(()=>{if(document.documentElement.hasAttribute('data-nye')&&!document
   document.addEventListener('visibilitychange',check);addEventListener('resize',()=>{if(run)size()});check()})();
 (function(){
   let x0=null,y0=null,t0=0;const pn=document;
-  const ok=el=>el&&el.closest&&!el.closest('input,textarea,select,.tw,[data-noswipe],.dinfo>summary,#dlg,#ov,#mapwrap,.mapcol,.days,.tdtabs,.dkscroll,#bnav,.top,#toast');let onRow=false;
-  pn.addEventListener('touchstart',e=>{x0=null;if(e.touches.length!==1||!ok(e.target))return;onRow=!!e.target.closest('.swr');x0=e.touches[0].clientX;y0=e.touches[0].clientY;t0=Date.now()},{passive:true});
-  pn.addEventListener('touchend',e=>{const tp=D.ports.find(q=>q.date===TODAY),inT=todayView;if(x0==null||(sel==null&&!inT))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Date.now()-t0>900||sortLift||Date.now()-swJust<500)return;if(onRow&&dx<0)return;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.3)return;if(inT&&sel==null){tdStep(dx<0?1:-1);return}stepDay(sel+(dx<0?1:-1))},{passive:true});
+  const ok=el=>el&&el.closest&&!el.closest('input,textarea,select,.tw,[data-noswipe],.dinfo>summary,#dlg,#ov,#mapwrap,.mapcol,.days,.tdtabs,.dkscroll,#bnav,.top,#toast');
+  pn.addEventListener('touchstart',e=>{x0=null;if(e.touches.length!==1||!ok(e.target))return;x0=e.touches[0].clientX;y0=e.touches[0].clientY;t0=Date.now()},{passive:true});
+  pn.addEventListener('touchend',e=>{const tp=D.ports.find(q=>q.date===TODAY),inT=todayView;if(x0==null||(sel==null&&!inT))return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Date.now()-t0>900||sortLift||Date.now()-swJust<500)return;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.3)return;if(inT&&sel==null){tdStep(dx<0?1:-1);return}stepDay(sel+(dx<0?1:-1))},{passive:true});
   pn.addEventListener('touchcancel',()=>{x0=null},{passive:true});
 })();
 /* Getränkekarte: Daten hier eintragen. Format: {title,stand,note,cats:[{n,items:[{n,p,d}]}]} */

@@ -629,6 +629,29 @@ test('karte PC: mit linker Maustaste ziehen verschiebt die Karte, markiert nicht
   await c.close(); ok(!p.errs.length, p.errs.join(' | '));
 });
 
+test('hafentag: Frühstück an Bord vor „Ab Schiff“, „Zurück an Bord“ nach dem letzten Landgang-Eintrag', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2');
+  const txt = await p.evaluate(() => { const q = byDay(2), W = calc(q).W;
+    plan[2] = [{ id: 'f1', x: 1, n: 'Frühstück', s: 60, t: 0, at: hm(W.on - 90), note: '' }, { id: 'l1', x: 1, n: 'Strand', s: 120, t: 0, at: hm(W.on + 30), note: '' }, { id: 'l2', x: 1, n: 'Mittag', s: 60, t: 0, at: hm(W.on + 180), note: '' }];
+    savePlan(); renderPanel(); const el = [...document.querySelectorAll('.dcard')].find(e => e.offsetParent); return el ? el.innerText : ''; });
+  const i = s => txt.indexOf(s), order = ['Frühstück', 'Ab Schiff', 'Strand', 'Mittag', 'Zurück an Bord'];
+  ok(order.every(s => i(s) >= 0) && order.every((s, k) => !k || i(order[k - 1]) < i(s)), 'Reihenfolge: ' + txt.replace(/\s+/g, ' ').slice(0, 300));
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+test('tagesseite: auf einem Eintrag nach links wischen = nächster Tag; ToDos ohne Wischen-Löschen', async ({ browser, base }) => {
+  const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p);
+  await p.evaluate(() => { plan[2] = [{ id: 'w1', x: 1, n: 'Wischtest', s: 60, t: 0, at: '10:00', note: '' }]; savePlan(); renderPanel(); });
+  const hor = async (sel, dx) => { const b = await p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(e => e.offsetParent); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+    const x = b[0] - dx / 2, y = b[1]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 6; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * k / 6, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(700); };
+  await hor('.blk[data-sid]', -160); ok((await p.evaluate(() => sel)) === 3, 'nach links auf Eintrag: Tag ' + await p.evaluate(() => sel));
+  await H.go(p, base, '#todos'); await p.evaluate(() => { tsPutList({ id: 'L1', name: 'Liste' }); tdList = 'L1'; tsPutTask({ id: 'tw', list: 'L1', text: 'Nicht löschen', done: false }); renderPanel(); }); await p.waitForTimeout(300);
+  await hor('.swr.td', -200); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => TS.tasks.some(x => x.id === 'tw')), 'ToDo wurde per Wischen gelöscht');
+  await c.close(); ok(!p.errs.length, p.errs.join(' | '));
+});
+
 test('fenster: Wischen im Inhalt vergrößert zuerst das Fenster, dann scrollt der Inhalt; nach unten schließt', async ({ browser, base }) => {
   const c = await H.context(browser), t = H.trip('kreuzfahrt'), p = await H.open(c, base, t, '#tag-2'), cdp = await c.newCDPSession(p), H0 = await p.evaluate(() => innerHeight);
   const swipe = async (x, y, dy) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
