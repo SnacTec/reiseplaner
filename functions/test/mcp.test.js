@@ -364,6 +364,7 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     WT = await tokens({ access: 'write' });
     const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Lang', notiz: 'x'.repeat(1400) }); assert.equal(r.err, false, r.t);
     assert.equal(docs('planitems').find(x => x.n === 'Lang').note.length, 1000);
+    { const tp = (await call(WT.access_token, 'tag_plan', { tag: 4 })).content[0].text; assert.ok(tp.includes('x'.repeat(999) + '…'), 'tag_plan liefert die ganze Notiz'); }
     const all = docs('kilog').map(x => JSON.stringify(x)).join(' ') + r.t;
     for (const bad of ['23A', 'BUCH123', 'AUFGABEGEHEIM', 'anna@example.com', '8346']) assert.ok(!all.includes(bad), bad);
   });

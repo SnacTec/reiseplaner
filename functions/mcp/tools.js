@@ -53,8 +53,8 @@ function rowLine(v, X, p, r) {
   else if (r.x && r.s.lat != null) ex.push('mit Ort auf der Karte');
   if (!r.x && r.q) { ex.push('Tipp: ' + (TYPE[r.q.t] || 'Sehenswürdigkeit')); if (r.q.g && r.q.g.o) ex.push('Öffnung ' + clean(r.q.g.o, 40)); }
   if (r.lg) { const l = RPDP.legTxt(r.lg); if (l) ex.push(l); }
-  if (r.x && r.s.note) ex.push('Notiz: „' + clean(r.s.note, 160) + '“');
-  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓' : '') + (o.note ? ' (' + clean(o.note, 80) + ')' : '')).join(', '));
+  if (r.x && r.s.note) ex.push('Notiz: „' + String(r.s.note).split('\n').map(z => clean(z, 1000)).join(' ⏎ ').slice(0, 1200) + '“');   // vollständig (App: bis 1000 Zeichen)
+  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓' : '') + (o.note ? ' (' + clean(o.note, 120) + ')' : '')).join(', '));
   if (r.x && r.s.ki) ex.push(r.s.ki.neu ? 'von Claude eingetragen' : 'von Claude geändert');
   return `${t} ${clean(r.q.n, 80)}${ex.length ? ' (' + ex.join('; ') + ')' : ''}${r.s && r.s.id ? ' [' + clean(r.s.id, 60) + ']' : ''}`;
 }
