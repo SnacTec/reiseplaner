@@ -69,6 +69,8 @@ Wer schon „nur lesen“ verbunden ist: in Claude den Konnektor trennen und neu
     nicht gefunden oder Suche nicht erreichbar; Suchtext `q` gespeichert, Änderung sucht neu; Abhaken bleibt bei gleichem Namen; `[]` entfernt).
     `eintrag_aendern`: `orte_modus: ergaenzen`, `orte_entfernen`, `neu_suchen`. `tag_plan` zeigt je Ort „✓ gesehen“/„⚠ ohne Lage“; `suchen` findet Wörter in Notizen und Orten.
     Ortssuche (`geo.js`): Fehler werden einmal wiederholt, `box` begrenzt die Suche.
+    Antworten von `eintrag_aendern` nennen Entferntes und bei ergänzen/entfernen/neu_suchen die ganze Liste danach; `tag_plan` zeigt abweichenden Suchtext
+    und kennzeichnet berechnete Zeiten von Einträgen ohne Uhrzeit („Zeit berechnet“ – sie zählen an Hafentagen zum Landgang).
     Liegezeit/Aufenthalt eines Hafen-/Ortstags über `ort_info_setzen` (`liegezeit`, „HH:MM–HH:MM“, optional „oder HH:MM“).
     Getränkepaket (Name, üblicher Vorteilspreis) mit `getraenkepaket_setzen`; je Getränk `paketpreis` in `getraenke_setzen`.
 - **Nie:** Reisen direkt anlegen (nur als Entwurf, siehe unten) oder löschen, Stationen/Zeiten, An-/Abreise, Unterkünfte, Dateien, private Listen.

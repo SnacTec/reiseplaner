@@ -45,7 +45,8 @@ function reiseInfo(v, X) {
 }
 
 function rowLine(v, X, p, r) {
-  const t = r.a == null ? 'ohne Uhrzeit' : RPDP.hm(r.a) + (r.b != null ? '–' + RPDP.hm(r.b) : '');
+  // Einträge ohne feste Uhrzeit bekommen an Hafentagen eine berechnete Zeit (der Reihe nach) – kennzeichnen
+  const t = r.a == null ? 'ohne Uhrzeit' : RPDP.hm(r.a) + (r.b != null ? '–' + RPDP.hm(r.b) : '') + (r.s && !r.s.at && !r.tour && !r.dinner ? ' (Zeit berechnet, keine feste Uhrzeit)' : '');
   if (r.dinner) return `${t} Abendessen${X.dp.dinName() ? ' (' + clean(X.dp.dinName(), 60) + ', an Bord)' : ''}${r.skip ? ' – fällt an diesem Tag aus' : ''}${r.ov ? ' – abweichende Uhrzeit' : ''}`;
   if (r.tour) return `${t} ${X.op}-Ausflug ${clean(r.e.c, 12)} „${clean(r.e.n, 80)}“ (${clean(r.e.dur || '', 20)})`;
   const ex = [];
@@ -54,7 +55,7 @@ function rowLine(v, X, p, r) {
   if (!r.x && r.q) { ex.push('Tipp: ' + (TYPE[r.q.t] || 'Sehenswürdigkeit')); if (r.q.g && r.q.g.o) ex.push('Öffnung ' + clean(r.q.g.o, 40)); }
   if (r.lg) { const l = RPDP.legTxt(r.lg); if (l) ex.push(l); }
   if (r.x && r.s.note) ex.push('Notiz: „' + String(r.s.note).split('\n').map(z => clean(z, 1000)).join(' ⏎ ').slice(0, 1200) + '“');   // vollständig (App: bis 1000 Zeichen)
-  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓ gesehen' : '') + (o.lat == null && !o.gurl ? ' ⚠ ohne Lage' : '') + (o.note ? ' (' + clean(o.note, 120) + ')' : '')).join(', '));
+  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓ gesehen' : '') + (o.lat == null && !o.gurl ? ' ⚠ ohne Lage' : '') + (o.q && nrm(o.q) !== nrm(o.n) ? ' [Suche: „' + clean(o.q, 80) + '“]' : '') + (o.note ? ' (' + clean(o.note, 120) + ')' : '')).join(', '));
   if (r.x && r.s.ki) ex.push(r.s.ki.neu ? 'von Claude eingetragen' : 'von Claude geändert');
   return `${t} ${clean(r.q.n, 80)}${ex.length ? ' (' + ex.join('; ') + ')' : ''}${r.s && r.s.id ? ' [' + clean(r.s.id, 60) + ']' : ''}`;
 }
@@ -249,7 +250,7 @@ function WRITE_TOOLS() {
         notiz: S('Kurze Notiz (max. 120 Zeichen), z. B. „Eintritt 5 $“', { maxLength: 240 }), gesehen: { type: 'boolean', description: 'schon besucht (abhaken)' } } } } };
   const W = (name, title, description, props, required, run, ann) => ({ name, title, description, write: true, inputSchema: { type: 'object', additionalProperties: false, properties: props, required }, ann, run });
   return [
-    W('eintrag_anlegen', 'Eintrag anlegen', 'Legt einen eigenen Eintrag im Tagesplan an (optional täglich wiederholt bis bis_tag). Vorher tag_plan lesen. Bei Überschneidung wird nichts gespeichert, sondern gemeldet – dann nachfragen und mit ueberschneidung erneut aufrufen.',
+    W('eintrag_anlegen', 'Eintrag anlegen', 'Legt einen eigenen Eintrag im Tagesplan an (optional täglich wiederholt bis bis_tag). Vorher tag_plan lesen. Bei Überschneidung wird nichts gespeichert, sondern gemeldet – dann nachfragen und mit ueberschneidung erneut aufrufen. Ohne uhrzeit wird ein Eintrag an Hafen-/Ortstagen der Reihe nach hinter die anderen gelegt (berechnete Zeit, zählt zum Landgang und zur Rückkehr an Bord) – für einen festen Zeitpunkt immer uhrzeit angeben.',
       { tag: I('Reisetag', 1, 400), ...ENTRY, bis_tag: I('Täglich wiederholen bis einschließlich diesem Tag', 1, 400), ueberschneidung: S('Nur nach Rückfrage: auslassen = Tage mit Überschneidung überspringen, trotzdem = überall eintragen', { enum: ['auslassen', 'trotzdem'] }) },
       ['tag', 'name'], (v, X, a, w) => writer(w).eintrag_anlegen(a), { destructiveHint: false, idempotentHint: false }),
     W('eintrag_aendern', 'Eintrag ändern', 'Ändert einen eigenen Eintrag im Tagesplan (Kennung aus tag_plan). Nur angegebene Felder werden geändert; tag verschiebt auf einen anderen Tag. Orte im Eintrag: orte (+ orte_modus), orte_entfernen, neu_suchen – die Antwort nennt je Ort das Suchergebnis.',

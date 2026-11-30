@@ -157,10 +157,15 @@ function writer(W) {
         T.set(key, diff, true); const [lk, ld] = logDoc('eintrag_aendern', 'planitems', a.id, cur, nx, `Eintrag „${nx.n}“ geändert (Tag ${nd})`); T.set(lk, ld);
         return { nx };
       });
-      if (r.e) fail(r.e); if (r.same) return 'Keine Änderung nötig – der Eintrag ist schon so.' + (OR ? '\n' + OR.txt : '');
+      // Orte: Ergebnis der Suche, Entferntes, und bei ergänzen/entfernen/neu_suchen die ganze Liste danach
+      const rm = (a.orte_entfernen || []).map(x => clean(x, 80)), had = (it.orte || []).filter(o => o && o.n).map(o => o.n);
+      const gone = rm.filter(x => had.some(n => nrm(n) === nrm(x))), miss = rm.filter(x => !gone.includes(x)), FL = r.nx ? (r.nx.orte || []) : (ORL || it.orte || []);
+      const orTxt = (OR ? '\n' + OR.txt : '') + (gone.length ? '\nEntfernt: ' + gone.map(x => '„' + x + '“').join(', ') : '') + (miss.length ? '\nNicht vorhanden (nichts entfernt): ' + miss.map(x => '„' + x + '“').join(', ') : '') +
+        (erg || rm.length || (a.neu_suchen && a.orte == null) ? `\nOrte jetzt (${FL.length}): ` + (FL.length ? FL.map(o => o.n + (o.ok ? ' ✓' : '') + (o.lat == null && !o.gurl ? ' ⚠ ohne Lage' : '')).join(', ') : 'keine') : '');
+      if (r.e) fail(r.e); if (r.same) return (a.neu_suchen ? 'Orte neu gesucht – Lage unverändert, nichts zu speichern.' : OR ? 'Orte geprüft – keine Änderung nötig.' : 'Keine Änderung nötig – der Eintrag ist schon so.') + orTxt;
       const nx = r.nx;
       const conf = nx.at ? conflicts([nd], tm(nx.at), +nx.s || 60, a.id) : [];
-      return `Geändert: ${line(nd, nx)} [${a.id}]` + (pl ? '\n' + pl.txt : '') + (OR ? '\n' + OR.txt : '') + (conf.length ? `\nHinweis – Überschneidung: ${confTxt(conf)}` : '');
+      return `Geändert: ${line(nd, nx)} [${a.id}]` + (pl ? '\n' + pl.txt : '') + orTxt + (conf.length ? `\nHinweis – Überschneidung: ${confTxt(conf)}` : '');
     },
 
     async eintrag_loeschen(a) {
