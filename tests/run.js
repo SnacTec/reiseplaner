@@ -28,6 +28,12 @@ test('service worker: Reise-Dateien (rp-files) überleben ein Update', async () 
   const s = fs.readFileSync(path.join(H.ROOT, 'sw.js'), 'utf8'), a = fs.readFileSync(path.join(H.ROOT, 'app.js'), 'utf8');
   ok(/FCACHE='rp-files'/.test(a) && /const FILES = 'rp-files'/.test(s) && /\[APP, LIB, TILES, PLACES, FILES\]/.test(s), 'rp-files fehlt in der Liste der erhaltenen Caches');
 });
+test('hafentag: Eintrag an Bord nach „alle an Bord“ (ohne Ort an Land) zählt nicht zur Rückkehr; mit Ort an Land schon', async () => {
+  const P = require(path.join(H.ROOT, 'dayplan.js')), p = { day: 2, kind: 'port', times: '08:00–15:00', lat: 1, lon: 1 };
+  const mk = extra => P.make({ trip: { tz: 0, start: '2099-01-01', end: '2099-01-05' }, ports: [p], plan: { 2: [{ x: 1, n: 'Strand', at: '10:00', s: 180, lat: 1.01, lon: 1.01 }, extra] }, picks: {}, din: {}, cruise: true, now: () => 0 }).calc(p);
+  const a = mk({ x: 1, n: 'Spätes Mittagessen an Bord', at: '14:45', s: 60 }); ok(P.hm(a.back) === '13:00' && a.slack > 0 && a.rows[1].board, 'an Bord: ' + P.hm(a.back) + ' ' + a.slack);
+  const b = mk({ x: 1, n: 'Café am Hafen', at: '14:45', s: 60, lat: 1.001, lon: 1.001 }); ok(b.slack < 0 && !b.rows[1].board, 'an Land: ' + b.slack);
+});
 test('liegezeit: einstellige Stunde („7:00–16:00“) – Tagesplan und alle an Bord', async () => {
   const w = require(path.join(H.ROOT, 'dayplan.js')).portWin({ times: '7:00–16:00' }); ok(w.dep === 960 && w.on === 450, JSON.stringify(w));
 });

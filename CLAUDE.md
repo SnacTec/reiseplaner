@@ -67,6 +67,7 @@ Die Git-Historie wurde am 25.11.2026 bereinigt (ein einziger Start-Commit) – n
 - Orte im Eintrag (`it.orte`, ohne Uhrzeit, gemeinsam abhakbar): Tagesseite/Mein Tag volle Liste (`oriFullHTML`), Reiseplan Kurzzeile (`oriShortHTML`),
   Bearbeiten im Eintrag-Fenster (`oriEditor`: Suche, Google-Maps-Link, aus Tipps, Notiz, lange drücken sortiert – `sortDrop` Schlüssel `orte`), Punkte auf der Karte; Konnektor-Feld `orte`.
 - Hafentag (Kreuzfahrt, `dayView`): Bord-Einträge vor dem Landgang stehen vor „Ab Schiff“, „Zurück an Bord“ folgt nach dem letzten Landgang-Eintrag.
+  An Bord zählt (`calc`, dayplan.js): Ort aus dem Deckplan, feste Uhrzeit vor dem Von-Bord-Gehen/ab Abfahrt, oder ab „alle an Bord“ ohne Ort an Land.
 - Menü: Suche, ToDos, Übersichtskarte, Getränkekarte, Deckplan, **Spiele** (Lobby: Quiz, Spider), Einstellungen, Konto.
 - **Große Ansichten = eigene Seite** (`asPage()` bzw. Klasse `.dlg.full.page`, oben „‹“): Deckplan, Getränke,
   Suche, Einstellungen, Reise-Mappe, Spiele-Lobby. Quiz und Spider sind eigene Vollbild-Seiten (`.dlg.full`).

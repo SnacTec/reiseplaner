@@ -282,13 +282,28 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     assert.equal(docs('planitems').find(x => x.n === 'Irgendwo').lat, undefined);
     const r3 = await W(WT.access_token, 'eintrag_anlegen', { tag: 2, name: 'Weit weg', ort: 'Fernort' }); assert.match(r3.t, /nicht gefunden/, 'Treffer > 200 km dürfen nicht genommen werden');
   });
-  await test('eintrag: Orte innerhalb eines Eintrags – Lage gesucht, Abhaken bleibt beim Ändern, [] entfernt, sichtbar in tag_plan', async () => {
-    const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Stadtbummel (erfunden)', uhrzeit: '07:00', dauer_min: 30, orte: [{ name: 'Kathedrale', notiz: 'Eintritt 5 $' }, { name: 'Nirgends' }, { name: 'Markt', gesehen: true }] });
-    assert.equal(r.err, false, r.t); assert.match(r.t, /Orte: 3 – ohne Lage \(nicht gefunden\): „Nirgends“/, r.t);
-    let d = docs('planitems').find(x => x.n === 'Stadtbummel (erfunden)'); assert.equal(d.orte.length, 3); assert.ok(d.orte[0].lat && d.orte[0].id); assert.equal(d.orte[0].note, 'Eintritt 5 $'); assert.equal(d.orte[1].lat, undefined); assert.equal(d.orte[2].ok, 1);
-    assert.match((await call(WT.access_token, 'tag_plan', { tag: 4 })).content[0].text, /Orte: Kathedrale \(Eintritt 5 \$\), Nirgends, Markt ✓/);
-    const id0 = d.orte[0].id, r2 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [{ name: 'markt' }, { name: 'Kathedrale' }, { name: 'Hafen' }] }); assert.equal(r2.err, false, r2.t);
-    d = docs('planitems').find(x => x.id === d.id); assert.deepEqual(d.orte.map(o => o.n), ['markt', 'Kathedrale', 'Hafen']); assert.equal(d.orte[0].ok, 1, 'abgehakt bleibt'); assert.equal(d.orte[1].id, id0, 'Kennung bleibt');
+  await test('eintrag: Orte – Treffer je Ort mit Entfernung, ⚠ nicht gefunden, Suchtext gespeichert und neu gesucht, ergänzen/entfernen, neu_suchen, Status in tag_plan, suchen', async () => {
+    const r = await W(WT.access_token, 'eintrag_anlegen', { tag: 4, name: 'Stadtbummel (erfunden)', uhrzeit: '07:00', dauer_min: 30, orte: [{ name: 'Kathedrale', notiz: 'Eintritt 5 $' }, { name: 'Nirgends-Turm', suche: 'Nirgends' }, { name: 'Markt', gesehen: true }] });
+    assert.equal(r.err, false, r.t); assert.match(r.t, /Orte \(3\):\n- Kathedrale → Teststrand, Testort \([\d,]+ km vom \w+\)/, r.t); assert.match(r.t, /- Nirgends-Turm: ⚠ nicht gefunden/);
+    let d = docs('planitems').find(x => x.n === 'Stadtbummel (erfunden)'); assert.equal(d.orte.length, 3); assert.ok(d.orte[0].lat && d.orte[0].id); assert.equal(d.orte[1].lat, undefined); assert.equal(d.orte[1].q, 'Nirgends'); assert.equal(d.orte[2].ok, 1);
+    let tp = (await call(WT.access_token, 'tag_plan', { tag: 4 })).content[0].text; assert.match(tp, /Orte: Kathedrale \(Eintritt 5 \$\), Nirgends-Turm ⚠ ohne Lage, Markt ✓ gesehen/);
+    // gleiche Liste, nur suche geändert → neue Suche, Treffer gemeldet (früher: „Keine Änderung nötig“)
+    const r2 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [{ name: 'Kathedrale', notiz: 'Eintritt 5 $' }, { name: 'Nirgends-Turm', suche: 'Signal Hill' }, { name: 'Markt' }] });
+    assert.equal(r2.err, false, r2.t); assert.match(r2.t, /Nirgends-Turm → Teststrand/, r2.t); assert.match(r2.t, /Kathedrale: Lage wie bisher/);
+    d = docs('planitems').find(x => x.id === d.id); assert.ok(d.orte[1].lat, 'Lage jetzt da'); assert.equal(d.orte[2].ok, 1, 'abgehakt bleibt');
+    // ohne Treffer und ohne Änderung: Ergebnis trotzdem gemeldet
+    const r3 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [{ name: 'Kathedrale', notiz: 'Eintritt 5 $' }, { name: 'Nirgends-Turm', suche: 'Signal Hill' }, { name: 'Markt' }] }); assert.match(r3.t, /Keine Änderung nötig[\s\S]*Orte \(3\)/, r3.t);
+    // ergänzen: nur Fort hinzu, Rest bleibt; weit entfernter Treffer wird nicht genommen (> 50 km)
+    const r4 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte_modus: 'ergaenzen', orte: [{ name: 'Nirgends-Fort', suche: 'Fernort' }] }); assert.match(r4.t, /Nirgends-Fort: ⚠ nicht gefunden/, r4.t);
+    d = docs('planitems').find(x => x.id === d.id); assert.deepEqual(d.orte.map(o => o.n), ['Kathedrale', 'Nirgends-Turm', 'Markt', 'Nirgends-Fort']); assert.equal(d.orte[0].note, 'Eintritt 5 $');
+    // entfernen nach Namen; neu_suchen sucht alle bisherigen Orte neu, Haken bleiben
+    await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte_entfernen: ['nirgends-fort'] }); d = docs('planitems').find(x => x.id === d.id); assert.deepEqual(d.orte.map(o => o.n), ['Kathedrale', 'Nirgends-Turm', 'Markt']);
+    const r5 = await W(WT.access_token, 'eintrag_aendern', { id: d.id, neu_suchen: true }); assert.match(r5.t, /Kathedrale → Teststrand[\s\S]*Nirgends-Turm → Teststrand[\s\S]*Markt → Teststrand/, r5.t);
+    d = docs('planitems').find(x => x.id === d.id); assert.equal(d.orte[2].ok, 1); assert.equal(d.orte[1].q, 'Signal Hill');
+    // suchen findet Wörter aus Notiz und Orten, mit Fundstelle
+    assert.match((await W(RT.access_token, 'suchen', { text: 'Turm Stadtbummel' })).t, /Eintrag „Stadtbummel \(erfunden\)“ um 07:00 – Orte: Nirgends-Turm/);
+    await W(WT.access_token, 'eintrag_aendern', { id: d.id, notiz: 'Zuerst zum alten Leuchtturm, danach Kaffee.' });
+    assert.match((await W(RT.access_token, 'suchen', { text: 'leuchtturm kaffee' })).t, /Notiz: „…Zuerst zum alten Leuchtturm/);
     assert.ok(docs('kilog').some(x => x.doc === d.id && x.after && x.after.orte && x.after.orte.length === 3));
     await W(WT.access_token, 'eintrag_aendern', { id: d.id, orte: [] }); assert.equal(docs('planitems').find(x => x.id === d.id).orte, undefined);
     assert.equal((await W(WT.access_token, 'eintrag_loeschen', { id: d.id })).err, false);   // aufräumen für die folgenden Tests
@@ -595,6 +610,13 @@ async function test(name, fn) { try { await fn(); results.push('PASS  ' + name);
     assert.ok(L.some(x => /Photon 403/.test(x)) && !L.join().includes('Geheimer'), 'Protokoll: ' + L);
     await g('x', null); assert.ok(slept >= 1000, 'Nominatim höchstens 1/s');
     ph = 'x'; nom = 503; await assert.rejects(() => g('x', null), /nicht erreichbar/); assert.ok(L.some(x => /Nominatim 503/.test(x)));
+    // einmaliger Fehler: neuer Versuch nach kurzer Pause, dann Treffer von Photon
+    let once = true; const f2 = async u => { if (u.includes('photon') && once) { once = false; throw new Error('kurz weg'); } return fetch(u); }; ph = 200;
+    const g2 = makeGeo({ fetch: f2, log: (...a) => L.push(a.join(' ')), now: () => t, sleep: async ms => { t += ms; } });
+    assert.equal((await g2('x', { lat: 1, lon: 1 }, { box: 50 }))[0].name, 'P'); assert.ok(L.some(x => /neuer Versuch/.test(x)));
+    // box: Suche begrenzt (Photon bbox, Nominatim bounded)
+    calls.length = 0; const seen = []; const f3 = async u => { seen.push(u); return fetch(u); }; ph = 403; nom = 200;
+    await makeGeo({ fetch: f3, now: () => t, sleep: async ms => { t += ms; } })('x', { lat: 10, lon: 20 }, { box: 50 }); assert.ok(seen.some(u => /photon.*bbox=/.test(u)) && seen.some(u => /nominatim.*bounded=1/.test(u)), seen.join(' '));
   });
   /* ---------- Ortsinfos und Tipps ---------- */
   const portOf = d => JSON.parse(S.D.get('trips/' + id).json).ports.find(p => p.day === d);

@@ -54,7 +54,7 @@ function rowLine(v, X, p, r) {
   if (!r.x && r.q) { ex.push('Tipp: ' + (TYPE[r.q.t] || 'Sehenswürdigkeit')); if (r.q.g && r.q.g.o) ex.push('Öffnung ' + clean(r.q.g.o, 40)); }
   if (r.lg) { const l = RPDP.legTxt(r.lg); if (l) ex.push(l); }
   if (r.x && r.s.note) ex.push('Notiz: „' + String(r.s.note).split('\n').map(z => clean(z, 1000)).join(' ⏎ ').slice(0, 1200) + '“');   // vollständig (App: bis 1000 Zeichen)
-  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓' : '') + (o.note ? ' (' + clean(o.note, 120) + ')' : '')).join(', '));
+  if (r.x && Array.isArray(r.s.orte) && r.s.orte.length) ex.push('Orte: ' + r.s.orte.filter(o => o && o.n).slice(0, 30).map(o => clean(o.n, 60) + (o.ok ? ' ✓ gesehen' : '') + (o.lat == null && !o.gurl ? ' ⚠ ohne Lage' : '') + (o.note ? ' (' + clean(o.note, 120) + ')' : '')).join(', '));
   if (r.x && r.s.ki) ex.push(r.s.ki.neu ? 'von Claude eingetragen' : 'von Claude geändert');
   return `${t} ${clean(r.q.n, 80)}${ex.length ? ' (' + ex.join('; ') + ')' : ''}${r.s && r.s.id ? ' [' + clean(r.s.id, 60) + ']' : ''}`;
 }
@@ -112,11 +112,17 @@ function anAb(v, X, a) {
 function suchen(v, X, a) {
   const q = String((a && a.text) || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   if (q.length < 2) return HEAD + 'Bitte mindestens 2 Zeichen.';
-  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), H = [];
+  const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), H = [], words = q.split(/\s+/).filter(w => w.length >= 2);
   v.ports.forEach(p => {
     const d = `Tag ${p.day} (${clean(p.name, 40)})`;
     if (n(p.name + ' ' + p.land).includes(q)) H.push(`${d}: Reiseziel`);
-    (v.plan[p.day] || []).forEach(s => { if (s.x && n(s.n + ' ' + (s.note || '')).includes(q)) H.push(`${d}: Eintrag „${clean(s.n, 60)}“${s.at ? ' um ' + clean(s.at, 5) : ''}`); });
+    (v.plan[p.day] || []).forEach(s => { if (!s.x) return;
+      // alle Wörter der Suche müssen vorkommen – im Titel, Ort des Tages, in der Notiz oder bei den Orten im Eintrag; Fundstelle als Ausschnitt
+      const O = (Array.isArray(s.orte) ? s.orte : []).filter(o => o && o.n), all = n([s.n, p.name, s.note || '', ...O.map(o => o.n + ' ' + (o.note || ''))].join(' '));
+      if (!words.every(w => all.includes(w))) return;
+      const inT = words.every(w => n(s.n + ' ' + p.name).includes(w)), oh = O.filter(o => words.some(w => n(o.n + ' ' + (o.note || '')).includes(w))), nt = String(s.note || ''), ni = n(nt).indexOf(words.find(w => n(nt).includes(w)) || '\u0000');
+      const wo = inT ? '' : oh.length ? ' – Orte: ' + oh.slice(0, 5).map(o => clean(o.n, 40)).join(', ') : ni >= 0 ? ' – Notiz: „…' + clean(nt.slice(Math.max(0, ni - 40), ni + 80), 130) + '…“' : '';
+      H.push(`${d}: Eintrag „${clean(s.n, 60)}“${s.at ? ' um ' + clean(s.at, 5) : ''}${wo} [${clean(s.id, 60)}]`); });
     (p.pois || []).forEach(t => { if (n(t.n).includes(q)) H.push(`${d}: Tipp „${clean(t.n, 60)}“ (${TYPE[t.t] || ''})`); });
     (p.ex || []).forEach(e => { if (n(e.c + ' ' + e.n).includes(q)) H.push(`${d}: ${X.op}-Ausflug ${clean(e.c, 12)} „${clean(e.n, 60)}“${X.dp.isPicked(p, e) ? ' (gewählt)' : ''}`); });
   });
@@ -195,7 +201,7 @@ const TOOLS = [
   { name: 'tag_plan', title: 'Tagesplan', description: 'Tagesplan eines Reisetags mit Uhrzeiten: Liegezeit/Aufenthalt, Einträge, Ausflüge, Abendessen, Ein-/Ausschiffung, zurück an Bord, An-/Abreise an diesem Tag. Ohne Angabe: heute.', inputSchema: DAY, run: tagPlan },
   { name: 'jetzt', title: 'Was läuft gerade', description: 'Was gerade läuft und was als Nächstes kommt, mit Ortszeit und Zeit bis „alle an Bord“.', inputSchema: { type: 'object', additionalProperties: false, properties: {} }, run: (v, X) => jetzt(v, X) },
   { name: 'an_abreise', title: 'An- und Abreise', description: 'An- oder Abreise mit allen Teilstrecken in Ortszeit, Dauer, Umstiegen und Zeitumstellung.', inputSchema: { type: 'object', additionalProperties: false, properties: { richtung: { type: 'string', enum: ['hin', 'zurueck'] } }, required: ['richtung'] }, run: anAb },
-  { name: 'suchen', title: 'Suchen', description: 'Sucht in Reisezielen, eigenen Einträgen, Tipps, Ausflügen und Orten an Bord.', inputSchema: { type: 'object', additionalProperties: false, properties: { text: { type: 'string', minLength: 2, maxLength: 60 } }, required: ['text'] }, run: suchen },
+  { name: 'suchen', title: 'Suchen', description: 'Sucht in Reisezielen, eigenen Einträgen (auch Notizen und Orte im Eintrag, alle Wörter müssen vorkommen), Tipps, Ausflügen und Orten an Bord. Zeigt die Fundstelle als Ausschnitt.', inputSchema: { type: 'object', additionalProperties: false, properties: { text: { type: 'string', minLength: 2, maxLength: 60 } }, required: ['text'] }, run: suchen },
   { name: 'aufgaben', title: 'ToDos', description: 'Gemeinsame ToDo-Listen mit offenen Aufgaben (Kennung in eckigen Klammern). alle = true zeigt auch erledigte.', inputSchema: { type: 'object', additionalProperties: false, properties: { alle: { type: 'boolean' } } }, run: aufgaben },
   { name: 'ausfluege', title: 'Veranstalter-Ausflüge', max: 80000, description: 'Veranstalter-Ausflüge mit allen Angaben (Code, Preis, Dauer, Schwierigkeit, Programm, Hinweise, empfohlen, ausverkauft, gewählt). Mit tag/datum/wann für einen Tag, ohne Angabe alle Tage.', inputSchema: DAY, run: ausfluege },
   { name: 'ort_info', title: 'Über den Ort', description: 'Bereich „Über den Ort“ eines Tages: Währung, Kurztext, Beschreibung des Ortes, zu Fuß möglich?, selbst oder Ausflug?, Empfehlung, Tipps auf eigene Faust, Anreise im Hafen. Ohne Angabe: heute.', inputSchema: DAY, run: ortInfo },
@@ -238,16 +244,19 @@ function WRITE_TOOLS() {
     dauer_min: I('Dauer in Minuten (Standard 60)', 5, 720), weg_min: I('Weg dorthin in Minuten (nur an Land)', 0, 240),
     ort: S('Ort als Suchtext (z. B. „Playa Dorada, Puerto Plata“) oder „an Bord: <Name aus dem Deckplan>“; der Server sucht selbst – nie Koordinaten erfinden. Leer = Ort entfernen', { maxLength: 100 }),
     notiz: S('Notiz (max. 1000 Zeichen, Zeilenumbrüche erlaubt)', { maxLength: 2000 }),
-    orte: { type: 'array', minItems: 0, maxItems: 30, description: 'Orte innerhalb dieses Eintrags ohne eigene Uhrzeit (z. B. Sehenswürdigkeiten bei einem Stadtbummel). Ersetzt die bisherige Liste, [] = keine Orte. Der Server sucht die Lage selbst – nie Koordinaten angeben. Schon abgehakte Orte bleiben abgehakt.',
-      items: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: S('Name, z. B. „Kathedrale“', { minLength: 1, maxLength: 80 }), suche: S('Suchtext für die Lage, falls anders als der Name (z. B. „Catedral Primada, Santo Domingo“)', { maxLength: 100 }),
+    orte: { type: 'array', minItems: 0, maxItems: 30, description: 'Orte innerhalb dieses Eintrags ohne eigene Uhrzeit (z. B. Sehenswürdigkeiten bei einem Stadtbummel). Ersetzt die bisherige Liste (bei eintrag_aendern mit orte_modus = „ergaenzen“ nur ändern/hinzufügen), [] = keine Orte. Der Server sucht die Lage selbst im Umkreis von 50 km (nie Koordinaten angeben) und meldet je Ort den Treffer mit Entfernung; ⚠ = nicht gefunden, weit entfernt oder Suche nicht erreichbar – dann mit genauerem suche erneut aufrufen. Gleichnamige Orte behalten Haken, Notiz und Lage; ein geänderter suche-Text sucht neu.',
+      items: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: S('Name, z. B. „Kathedrale“', { minLength: 1, maxLength: 80 }), suche: S('Suchtext für die Lage, falls anders als der Name (z. B. „Catedral Primada, Santo Domingo“); wird gespeichert, eine Änderung sucht neu', { maxLength: 100 }),
         notiz: S('Kurze Notiz (max. 120 Zeichen), z. B. „Eintritt 5 $“', { maxLength: 240 }), gesehen: { type: 'boolean', description: 'schon besucht (abhaken)' } } } } };
   const W = (name, title, description, props, required, run, ann) => ({ name, title, description, write: true, inputSchema: { type: 'object', additionalProperties: false, properties: props, required }, ann, run });
   return [
     W('eintrag_anlegen', 'Eintrag anlegen', 'Legt einen eigenen Eintrag im Tagesplan an (optional täglich wiederholt bis bis_tag). Vorher tag_plan lesen. Bei Überschneidung wird nichts gespeichert, sondern gemeldet – dann nachfragen und mit ueberschneidung erneut aufrufen.',
       { tag: I('Reisetag', 1, 400), ...ENTRY, bis_tag: I('Täglich wiederholen bis einschließlich diesem Tag', 1, 400), ueberschneidung: S('Nur nach Rückfrage: auslassen = Tage mit Überschneidung überspringen, trotzdem = überall eintragen', { enum: ['auslassen', 'trotzdem'] }) },
       ['tag', 'name'], (v, X, a, w) => writer(w).eintrag_anlegen(a), { destructiveHint: false, idempotentHint: false }),
-    W('eintrag_aendern', 'Eintrag ändern', 'Ändert einen eigenen Eintrag im Tagesplan (Kennung aus tag_plan). Nur angegebene Felder werden geändert; tag verschiebt auf einen anderen Tag.',
-      { id: S('Kennung aus tag_plan (in eckigen Klammern)', { maxLength: 60 }), tag: I('Neuer Reisetag', 1, 400), ...ENTRY },
+    W('eintrag_aendern', 'Eintrag ändern', 'Ändert einen eigenen Eintrag im Tagesplan (Kennung aus tag_plan). Nur angegebene Felder werden geändert; tag verschiebt auf einen anderen Tag. Orte im Eintrag: orte (+ orte_modus), orte_entfernen, neu_suchen – die Antwort nennt je Ort das Suchergebnis.',
+      { id: S('Kennung aus tag_plan (in eckigen Klammern)', { maxLength: 60 }), tag: I('Neuer Reisetag', 1, 400), ...ENTRY,
+        orte_modus: S('ersetzen (Standard) = orte ist die ganze neue Liste; ergaenzen = nur die genannten Orte ändern bzw. anhängen, alle anderen bleiben', { enum: ['ersetzen', 'ergaenzen'] }),
+        orte_entfernen: { type: 'array', minItems: 1, maxItems: 30, description: 'Namen von Orten, die aus dem Eintrag entfernt werden (nur auf Bitte des Nutzers)', items: { type: 'string', minLength: 1, maxLength: 80 } },
+        neu_suchen: { type: 'boolean', description: 'true = Lage aller (bzw. der in orte genannten) Orte neu suchen, z. B. nach „Ortssuche nicht erreichbar“ oder bei falschem Treffer' } },
       ['id'], (v, X, a, w) => writer(w).eintrag_aendern(a), { destructiveHint: true, idempotentHint: true }),
     W('eintrag_loeschen', 'Eintrag löschen', 'Löscht einen Eintrag, den Claude selbst angelegt hat (andere Einträge bitte in der App löschen).',
       { id: S('Kennung aus tag_plan', { maxLength: 60 }) }, ['id'], (v, X, a, w) => writer(w).eintrag_loeschen(a), { destructiveHint: true, idempotentHint: true }),

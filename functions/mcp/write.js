@@ -62,24 +62,38 @@ function writer(W) {
     const x = near[0];
     return { loc: { lat: +(+x.lat).toFixed(6), lon: +(+x.lon).toFixed(6), osm: '', ...(x.addr ? { addr: clean(x.addr, 120) } : {}) }, txt: `Ort automatisch gesucht: ${clean(x.name, 60)}${x.addr ? ', ' + clean(x.addr, 80) : ''} – bitte in der App prüfen` };
   }
-  /* Orte innerhalb eines Eintrags (it.orte, wie in der App): Lage nahe dem Eintrag bzw. der Station suchen, ≤ 200 km;
-     gleichnamige bisherige Orte behalten Kennung, Abhaken und Lage (dann keine neue Suche) */
-  async function orteOf(list, p, near, old) {
-    const O = Array.isArray(old) ? old : [], out = [], miss = []; let down = false; const ctr = near && isFinite(near.lat) ? near : p.lat != null ? { lat: p.lat, lon: p.lon } : null;
+  /* Orte innerhalb eines Eintrags (it.orte, wie in der App). Lage nahe dem Eintrag bzw. der Station suchen (≤ 50 km, ⚠ ab 30 km),
+     Ersatzsuche: Suchtext → „Name, Ort des Tages“ → Name. Gleichnamige bisherige Orte behalten Kennung, Abhaken und Lage;
+     neu gesucht wird bei fehlender Lage, geändertem Suchtext (o.q) oder neu = true. Antwort: Ergebnis je Ort. */
+  const OR_MAX = 50, OR_WARN = 30, km1 = k => (k < 10 ? k.toFixed(1) : String(Math.round(k))).replace('.', ',');
+  async function orteOf(list, p, near, old, neu) {
+    const O = Array.isArray(old) ? old : [], out = [], rep = []; let down = false;
+    const ctr = near && isFinite(near.lat) ? near : p.lat != null ? { lat: p.lat, lon: p.lon } : null, wo = near && isFinite(near.lat) ? 'vom Eintrag' : 'vom ' + (X.cruise ? 'Hafen' : 'Ort');
+    const find = async qs => { for (const q of qs) { let R = [];
+        try { R = await W.geo(q, ctr, { box: OR_MAX }); } catch (e) { return { down: true }; }
+        const hit = (R || []).filter(r => r && isFinite(r.lat) && isFinite(r.lon)).map(r => ({ ...r, km: RPDP.hav(ctr, r) })).find(r => r.km <= OR_MAX);
+        if (hit) return { hit, q }; } return {}; };
     for (const x of list.slice(0, 30)) {
       const n = clean(x.name, 80); if (!n) continue; const prev = O.find(o => o && nrm(o.n) === nrm(n)), o = { id: prev && prev.id || nid('o'), n };
       if (x.notiz != null ? clean(x.notiz, 120) : prev && prev.note) o.note = x.notiz != null ? clean(x.notiz, 120) : prev.note;
       if (x.gesehen != null ? x.gesehen : prev && prev.ok) o.ok = 1;
-      if (prev && prev.lat != null && x.suche == null) { o.lat = prev.lat; o.lon = prev.lon; if (prev.a) o.a = prev.a; if (prev.gurl) o.gurl = prev.gurl; }
-      else if (ctr && !down) { const q = clean(x.suche || n, 100); let R = [];
-        try { R = await W.geo(q, ctr); } catch (e) { down = true; }
-        const hit = (R || []).find(r => r && isFinite(r.lat) && isFinite(r.lon) && RPDP.hav(ctr, r) <= 200);
-        if (hit) { o.lat = +(+hit.lat).toFixed(6); o.lon = +(+hit.lon).toFixed(6); if (hit.addr) o.a = clean(hit.addr, 160); } else miss.push(n); }
-      else miss.push(n);
+      const q = x.suche != null ? clean(x.suche, 100) : prev && prev.q || ''; if (q) o.q = q;
+      const keep = prev && prev.lat != null && !neu && (x.suche == null || q === (prev.q || ''));
+      if (keep) { o.lat = prev.lat; o.lon = prev.lon; if (prev.a) o.a = prev.a; if (prev.gurl) o.gurl = prev.gurl; if (prev.ti) o.ti = prev.ti; rep.push(`${n}: Lage wie bisher`); }
+      else if (!ctr) rep.push(`${n}: ohne Lage – für diesen Tag ist kein Ort bekannt`);
+      else if (down) rep.push(`${n}: ⚠ Ortssuche gerade nicht erreichbar – bitte später erneut (neu_suchen)`);
+      else { const qs = [...new Set([q || n, n + ', ' + clean(p.name, 60), n].map(s => s.trim()).filter(s => s.length >= 3))], r = await find(qs);
+        if (r.down) { down = true; rep.push(`${n}: ⚠ Ortssuche gerade nicht erreichbar – bitte später erneut (neu_suchen)`); }
+        else if (r.hit) { const h = r.hit; o.lat = +(+h.lat).toFixed(6); o.lon = +(+h.lon).toFixed(6); if (h.addr) o.a = clean(h.addr, 160);
+          rep.push(`${n} → ${clean(h.name, 60)}${h.addr ? ', ' + clean(h.addr, 80) : ''} (${km1(h.km)} km ${wo})${h.km > OR_WARN ? ' ⚠ weit entfernt – bitte prüfen' : ''}${r.q !== (q || n) ? ` [gefunden mit „${clean(r.q, 60)}“]` : ''}`); }
+        else rep.push(`${n}: ⚠ nicht gefunden (im Umkreis von ${OR_MAX} km) – genaueren Suchtext in suche angeben`); }
       out.push(o);
     }
-    return { orte: out, txt: out.length ? `Orte: ${out.length}` + (miss.length ? ` – ohne Lage (${down ? 'Ortssuche nicht erreichbar' : 'nicht gefunden'}): ${miss.slice(0, 10).map(m => '„' + m + '“').join(', ')}, in der App ergänzen` : ' – Lage jeweils automatisch gesucht, bitte in der App prüfen') : 'Orte entfernt' };
+    return { orte: out, txt: out.length ? `Orte (${out.length}):\n` + rep.map(t => '- ' + t).join('\n') : 'Orte entfernt' };
   }
+  // „ergänzen“: gleichnamige Orte ersetzen, neue anhängen, Rest behalten; entfernen nach Namen
+  const orteMerge = (old, neu, weg) => { const W0 = new Set((weg || []).map(nrm)), L = (Array.isArray(old) ? old : []).filter(o => o && !W0.has(nrm(o.n)));
+    (neu || []).forEach(o => { const i = L.findIndex(x => nrm(x.n) === nrm(o.n)); if (i >= 0) L[i] = o; else L.push(o); }); return L; };
   // Überschneidungen wie in der App (nur bei fester Uhrzeit)
   function conflicts(days, a0, s, skipId) {
     return days.map(d => { const p = dayOf(d), r = X.dp.calc(p).rows.find(r => r.a != null && !r.skip && !(r.s && r.s.id === skipId) && r.a < a0 + s && (r.b != null ? r.b : r.a + (r.st || 60)) > a0);
@@ -109,7 +123,7 @@ function writer(W) {
       const skip = new Set(a.ueberschneidung === 'auslassen' ? conf.map(c => c.day) : []), use = days.filter(d => !skip.has(d));
       if (!use.length) return 'Nichts gespeichert – an allen Tagen gibt es eine Überschneidung.';
       const pl = a.ort ? await place(p, a.ort) : null, rid = use.length > 1 ? nid('r') : null, out = [], ops = [];
-      const OR = a.orte && a.orte.length ? await orteOf(a.orte, p, pl && pl.loc.lat != null ? pl.loc : null, null) : null;
+      const OR = a.orte && a.orte.length ? await orteOf(a.orte, p, pl && pl.loc.lat != null ? pl.loc : null, null, false) : null;
       for (const d of use) {
         const q = dayOf(d), id = nid('e'), doc = { ...it, t: q.kind === 'port' ? it.t : 0, ...(pl ? pl.loc : {}), ...(OR && OR.orte.length ? { orte: OR.orte } : {}), ...(rid ? { rep: rid } : {}), ki: ki(true), d, o: nextO(d) };
         if (q.kind === 'sea' && doc.lat != null) { delete doc.lat; delete doc.lon; delete doc.addr; delete doc.osm; }
@@ -125,14 +139,17 @@ function writer(W) {
       needV2(); const { day, it } = find(a.id); if (!it.x) fail('Das ist ein Tipp aus dem Reiseführer – bitte in der App ändern (dort „Aus dem Plan entfernen“ bzw. Uhrzeit setzen).');
       const key = base + 'planitems/' + a.id, f = fields(a), nd = a.tag != null ? dayOf(a.tag).day : day, p = dayOf(nd);
       const pl = a.ort != null && a.ort !== '' ? await place(p, a.ort) : null, LOC = ['lat', 'lon', 'addr', 'osm', 'gurl', 'dk', 'dv'];
-      const OR = a.orte != null ? await orteOf(a.orte, p, pl && pl.loc.lat != null ? pl.loc : it.lat != null ? { lat: it.lat, lon: it.lon } : null, it.orte) : null;
+      const erg = a.orte_modus === 'ergaenzen', near0 = pl && pl.loc.lat != null ? pl.loc : it.lat != null ? { lat: it.lat, lon: it.lon } : null;
+      const todo = a.orte != null ? a.orte : a.neu_suchen ? (it.orte || []).filter(o => o && o.n).map(o => ({ name: o.n })) : null;   // neu_suchen ohne orte: alle bisherigen Orte neu suchen (Notiz, Haken, Suchtext bleiben)
+      const OR = todo != null ? await orteOf(todo, p, near0, it.orte, !!a.neu_suchen) : null;
+      const ORL = OR || a.orte_entfernen ? (erg || (a.orte == null && a.neu_suchen) ? orteMerge(it.orte, OR ? OR.orte : [], a.orte_entfernen) : OR ? orteMerge([], OR.orte, a.orte_entfernen) : orteMerge(it.orte, [], a.orte_entfernen)) : null;
       // feldgenau: nur geänderte Felder schreiben (gleichzeitige Änderungen in der App an anderen Feldern bleiben erhalten)
       const r = await S.txn(async T => {
         const cur = await T.get(key); if (!cur) return { e: 'Diesen Eintrag gibt es nicht (mehr).' };
         const nx = { ...cur, ...f, d: nd };
         if (nd !== day) { nx.o = nextO(nd); if (p.kind !== 'port') nx.t = 0; }
         if (a.ort != null) { LOC.forEach(k => delete nx[k]); if (pl) Object.assign(nx, pl.loc); }
-        if (OR) { if (OR.orte.length) nx.orte = OR.orte; else delete nx.orte; }
+        if (ORL) { if (ORL.length) nx.orte = ORL; else delete nx.orte; }
         if (p.kind === 'sea' && nx.lat != null) return { e: 'Auf See gehen nur Orte an Bord.' };
         nx.ki = ki(cur.ki && cur.ki.neu);
         if (JSON.stringify({ ...cur, ki: 0 }) === JSON.stringify({ ...nx, ki: 0 })) return { same: true };
@@ -140,7 +157,7 @@ function writer(W) {
         T.set(key, diff, true); const [lk, ld] = logDoc('eintrag_aendern', 'planitems', a.id, cur, nx, `Eintrag „${nx.n}“ geändert (Tag ${nd})`); T.set(lk, ld);
         return { nx };
       });
-      if (r.e) fail(r.e); if (r.same) return 'Keine Änderung nötig – der Eintrag ist schon so.';
+      if (r.e) fail(r.e); if (r.same) return 'Keine Änderung nötig – der Eintrag ist schon so.' + (OR ? '\n' + OR.txt : '');
       const nx = r.nx;
       const conf = nx.at ? conflicts([nd], tm(nx.at), +nx.s || 60, a.id) : [];
       return `Geändert: ${line(nd, nx)} [${a.id}]` + (pl ? '\n' + pl.txt : '') + (OR ? '\n' + OR.txt : '') + (conf.length ? `\nHinweis – Überschneidung: ${confTxt(conf)}` : '');
